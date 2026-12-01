@@ -1,108 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright (C) 2006 The Android Open Source Project
-
-     Licensed under the Apache License, Version 2.0 (the "License");
-     you may not use this file except in compliance with the License.
-     You may obtain a copy of the License at
-  
-          http://www.apache.org/licenses/LICENSE-2.0
-  
-     Unless required by applicable law or agreed to in writing, software
-     distributed under the License is distributed on an "AS IS" BASIS,
-     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     See the License for the specific language governing permissions and
-     limitations under the License.
--->
-
 <org.sipdroid.sipua.phone.ButtonGridLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/dialpad"
     android:paddingLeft="10px"
     android:paddingRight="10px"
     android:layout_width="fill_parent"
-    android:layout_height="wrap_content"
->
-        <ImageButton android:id="@+id/one"
-            android:layout_width="96px"
-            android:layout_height="76px"
-            android:src="@drawable/dial_num_1_no_vm"
-            android:background="@drawable/bg_dial_key"
-        />
-            
-        <ImageButton android:id="@+id/two"
-            android:layout_width="96px"
-            android:layout_height="76px"
-            android:src="@drawable/dial_num_2"
-            android:background="@drawable/bg_dial_key"
-        />
+    android:layout_height="wrap_content">
 
-        <ImageButton android:id="@+id/three"
-            android:layout_width="96px"
-            android:layout_height="76px"
-            android:src="@drawable/dial_num_3"
-            android:background="@drawable/bg_dial_key"
-        />
+    <LinearLayout android:id="@+id/one" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+        <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="1" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/two" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+        <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="2" />
+        <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="ABC" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/three" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+        <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="3" />
+        <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="DEF" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/four" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+        <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="4" />
+        <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="GHI" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/five" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+        <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="5" />
+        <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="JKL" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/six" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+        <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="6" />
+        <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="MNO" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/seven" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+        <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="7" />
+        <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="PQRS" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/eight" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+        <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="8" />
+        <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="TUV" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/nine" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+        <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="9" />
+        <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="WXYZ" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/star" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+        <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="*" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/zero" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+        <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="0" />
+        <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="+" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/pound" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+        <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="#" />
+    </LinearLayout>
 
-        <ImageButton android:id="@+id/four"
-            android:layout_width="96px"
-            android:layout_height="76px"
-            android:src="@drawable/dial_num_4"
-            android:background="@drawable/bg_dial_key"
-        />
-        
-        <ImageButton android:id="@+id/five"
-            android:layout_width="96px"
-            android:layout_height="76px"
-            android:src="@drawable/dial_num_5"
-            android:background="@drawable/bg_dial_key"
-        />
-
-        <ImageButton android:id="@+id/six"
-            android:layout_width="96px"
-            android:layout_height="76px"
-            android:src="@drawable/dial_num_6"
-            android:background="@drawable/bg_dial_key"
-        />
-
-        <ImageButton android:id="@+id/seven"
-            android:layout_width="96px"
-            android:layout_height="76px"
-            android:src="@drawable/dial_num_7"
-            android:background="@drawable/bg_dial_key"
-        />
-    
-        <ImageButton android:id="@+id/eight"
-            android:layout_width="96px"
-            android:layout_height="76px"
-            android:src="@drawable/dial_num_8"
-            android:background="@drawable/bg_dial_key"
-        />
-
-        <ImageButton android:id="@+id/nine"
-            android:layout_width="96px"
-            android:layout_height="76px"
-            android:src="@drawable/dial_num_9"
-            android:background="@drawable/bg_dial_key"
-        />
-
-        <ImageButton android:id="@+id/star"
-            android:layout_width="96px"
-            android:layout_height="76px"
-            android:src="@drawable/dial_num_star"
-            android:background="@drawable/bg_dial_key"
-        />
-    
-        <ImageButton android:id="@+id/zero"
-            android:layout_width="96px"
-            android:layout_height="76px"
-            android:src="@drawable/dial_num_0"
-            android:background="@drawable/bg_dial_key"
-        />
-
-        <ImageButton android:id="@+id/pound"
-            android:layout_width="96px"
-            android:layout_height="76px"
-            android:src="@drawable/dial_num_pound"
-            android:background="@drawable/bg_dial_key"
-        />
 </org.sipdroid.sipua.phone.ButtonGridLayout>
-
