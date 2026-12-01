@@ -1,46 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Material 3 Dark static fallback (API 21-30); overridden by Material You on API 31+ -->
-    <color name="bg_canvas">#111318</color>
-    <color name="surface_nav">#181B21</color>
-    <color name="surface_card">#1C2027</color>
-    <color name="surface_elevated">#252A33</color>
-    <color name="key_surface">#1E222A</color>
-    <color name="key_surface_pressed">#2D3340</color>
+    <!-- PenguinOS / Apple HIG Liquid Glass Dark palette -->
+    <color name="bg_canvas">#000000</color>
+    <color name="surface_nav">#E61C1C1E</color>
+    <color name="surface_card">#1C1C1E</color>
+    <color name="surface_elevated">#2C2C2E</color>
+    <color name="key_surface">#26FFFFFF</color>
+    <color name="key_surface_pressed">#73FFFFFF</color>
 
-    <!-- Hairline strokes & dividers -->
-    <color name="stroke_subtle">#1AFFFFFF</color>
-    <color name="stroke_faint">#0FFFFFFF</color>
-    <color name="divider_line">#18FFFFFF</color>
+    <!-- Glass strokes & separators -->
+    <color name="stroke_subtle">#33CCCCCC</color>
+    <color name="stroke_faint">#22FFFFFF</color>
+    <color name="divider_line">#33545458</color>
 
-    <!-- Material 3 Typography & Icon roles (WCAG >= 4.5:1) -->
-    <color name="text_primary">#E6E8EE</color>
-    <color name="text_secondary">#B4BAC7</color>
-    <color name="text_muted">#8D95A5</color>
+    <!-- HIG Typography roles -->
+    <color name="text_primary">#FFFFFFFF</color>
+    <color name="text_secondary">#99EBEBF5</color>
+    <color name="text_muted">#66EBEBF5</color>
 
-    <!-- Material 3 Accent roles -->
-    <color name="accent_blue">#A8C7FA</color>
-    <color name="accent_blue_soft">#2B3B56</color>
-    <color name="on_accent_container">#D3E3FD</color>
+    <!-- PenguinOS Accents -->
+    <color name="accent_blue">#0A84FF</color>
+    <color name="accent_blue_soft">#3DFFFFFF</color>
+    <color name="on_accent_container">#FFFFFFFF</color>
 
-    <!-- Semantic Call / Status colors -->
-    <color name="accent_call">#22C55E</color>
-    <color name="accent_call_dark">#16A34A</color>
-    <color name="accent_call_soft">#2422C55E</color>
-    <color name="danger">#EF4444</color>
-    <color name="danger_dark">#DC2626</color>
-    <color name="danger_soft">#24EF4444</color>
-    <color name="warn">#F59E0B</color>
+    <!-- Call / Status colors -->
+    <color name="accent_call">#30D158</color>
+    <color name="accent_call_dark">#24A847</color>
+    <color name="accent_call_soft">#2630D158</color>
+    <color name="danger">#FF453A</color>
+    <color name="danger_dark">#D9342B</color>
+    <color name="danger_soft">#26FF453A</color>
+    <color name="warn">#FF9F0A</color>
 
     <!-- In-call UI status colors -->
-    <color name="incall_textConnected">#4ADE80</color>
-    <color name="incall_textEnded">#FCA5A5</color>
-    <color name="incall_textOnHold">#FCD34D</color>
+    <color name="incall_textConnected">#30D158</color>
+    <color name="incall_textEnded">#FF453A</color>
+    <color name="incall_textOnHold">#FF9F0A</color>
 
     <!-- DTMF dialer -->
-    <color name="dtmf_dialer_background">#F5161920</color>
+    <color name="dtmf_dialer_background">#F0121214</color>
 
     <!-- Video recording -->
     <color name="recording_time_elapsed_text">#FFFFFFFF</color>
-    <color name="recording_time_remaining_text">#FFFF4D4F</color>
+    <color name="recording_time_remaining_text">#FFFF453A</color>
 </resources>

@@ -7,7 +7,7 @@
 
         <PreferenceScreen
             android:key="account"
-            android:title="SIP Account 1"
+            android:title="SIP Account"
             android:icon="@drawable/ic_pref_account"
             android:layout="@layout/pref_group_top">
 
@@ -89,8 +89,8 @@
 
         <PreferenceScreen
             android:key="account1"
-            android:title="SIP Account 2"
-            android:icon="@drawable/ic_pref_account"
+            android:title="Add account"
+            android:icon="@drawable/ic_pref_add"
             android:layout="@layout/pref_group_bot">
 
             <PreferenceCategory

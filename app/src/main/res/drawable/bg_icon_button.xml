@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- PenguinOS round glass header button -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#28FFFFFF">
-    <item android:id="@android:id/mask">
+    android:color="#33FFFFFF">
+    <item>
         <shape android:shape="oval">
-            <solid android:color="#FFFFFFFF" />
+            <solid android:color="#FF1C1C1E" />
+            <stroke
+                android:width="0.75dp"
+                android:color="@color/stroke_subtle" />
         </shape>
     </item>
 </ripple>

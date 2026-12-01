@@ -485,7 +485,7 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		requestWindowFeature(Window.FEATURE_NO_TITLE);
 		setContentView(R.layout.sipdroid);
 		if (Build.VERSION.SDK_INT >= 21) {
-			getWindow().setNavigationBarColor(getResources().getColor(R.color.surface_nav));
+			getWindow().setNavigationBarColor(getResources().getColor(R.color.bg_canvas));
 		}
 		statusDot = (ImageView) findViewById(R.id.status_dot);
 		statusPill = findViewById(R.id.status_pill);
@@ -545,8 +545,8 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		View keypadTab = findViewById(R.id.keypad_tab);
 		recentsPanel = findViewById(R.id.recents_panel);
 		keypadPanel = findViewById(R.id.keypad_panel);
-		recentsTabPill = findViewById(R.id.recents_tab_pill);
-		keypadTabPill = findViewById(R.id.keypad_tab_pill);
+		recentsTabPill = recentsTab;
+		keypadTabPill = keypadTab;
 		recentsTabIcon = (ImageView) findViewById(R.id.recents_tab_icon);
 		keypadTabIcon = (ImageView) findViewById(R.id.keypad_tab_icon);
 		recentsTabLabel = (TextView) findViewById(R.id.recents_tab_label);
@@ -747,8 +747,8 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		if (keypadTabPill != null) {
 			keypadTabPill.setBackgroundResource(showKeypad ? R.drawable.bg_tab_selected : 0);
 		}
-		int activeIcon = getResources().getColor(R.color.on_accent_container);
-		int muted = getResources().getColor(R.color.text_muted);
+		int activeIcon = getResources().getColor(R.color.text_primary);
+		int muted = getResources().getColor(R.color.text_secondary);
 		int activeLabel = getResources().getColor(R.color.text_primary);
 		if (recentsTabIcon != null) recentsTabIcon.setColorFilter(showKeypad ? muted : activeIcon, PorterDuff.Mode.SRC_IN);
 		if (keypadTabIcon != null) keypadTabIcon.setColorFilter(showKeypad ? activeIcon : muted, PorterDuff.Mode.SRC_IN);

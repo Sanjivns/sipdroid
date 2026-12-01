@@ -700,18 +700,27 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
 	    	getPreferenceScreen().findPreference(PREF_PORT+j).setSummary(settings.getString(PREF_PORT+j, DEFAULT_PORT));
 	    	getPreferenceScreen().findPreference(PREF_PROTOCOL+j).setSummary(settings.getString(PREF_PROTOCOL+j,
 	    		settings.getString(PREF_SERVER+j, DEFAULT_SERVER).equals(DEFAULT_SERVER) ? "tcp" : "udp").toUpperCase());
-	    	String acctSummary;
-	    	if (username.equals("") || server.equals("")) {
-	    		acctSummary = "Not configured";
+	    	Preference acctPref = getPreferenceScreen().findPreference(PREF_ACCOUNT+j);
+	    	if (i > 0 && (username.equals("") || server.equals(""))) {
+	    		acctPref.setTitle("Add account");
+	    		acctPref.setSummary("");
+	    		acctPref.setIcon(R.drawable.ic_pref_add);
 	    	} else {
-	    		boolean reg = false;
-	    		try {
-	    			reg = Receiver.engine(this).isRegistered(i);
-	    		} catch (Exception ignored) {
+	    		acctPref.setTitle(i == 0 ? "SIP Account" : "SIP Account " + (i + 1));
+	    		acctPref.setIcon(R.drawable.ic_pref_account);
+	    		String acctSummary;
+	    		if (username.equals("") || server.equals("")) {
+	    			acctSummary = "Not configured";
+	    		} else {
+	    			boolean reg = false;
+	    			try {
+	    				reg = Receiver.engine(this).isRegistered(i);
+	    			} catch (Exception ignored) {
+	    			}
+	    			acctSummary = reg ? "Connected" : "Configured";
 	    		}
-	    		acctSummary = reg ? "Connected" : "Configured";
+	    		acctPref.setSummary(acctSummary);
 	    	}
-	    	getPreferenceScreen().findPreference(PREF_ACCOUNT+j).setSummary(acctSummary);
        	}
        	
     	getPreferenceScreen().findPreference(PREF_SEARCH).setSummary(settings.getString(PREF_SEARCH, DEFAULT_SEARCH)); 

@@ -45,7 +45,7 @@
 
     <style name="Text.Sipdroid.Title" parent="@android:style/TextAppearance.Material.Title">
         <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textSize">24sp</item>
+        <item name="android:textSize">28sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
@@ -67,12 +67,12 @@
 
     <style name="Widget.Sipdroid.Key" parent="">
         <item name="android:background">@drawable/bg_key</item>
-        <item name="android:layout_width">74dp</item>
-        <item name="android:layout_height">74dp</item>
-        <item name="android:layout_marginLeft">10dp</item>
-        <item name="android:layout_marginRight">10dp</item>
-        <item name="android:layout_marginTop">6dp</item>
-        <item name="android:layout_marginBottom">6dp</item>
+        <item name="android:layout_width">76dp</item>
+        <item name="android:layout_height">76dp</item>
+        <item name="android:layout_marginLeft">13dp</item>
+        <item name="android:layout_marginRight">13dp</item>
+        <item name="android:layout_marginTop">7dp</item>
+        <item name="android:layout_marginBottom">7dp</item>
         <item name="android:gravity">center</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
@@ -82,7 +82,7 @@
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textSize">28sp</item>
+        <item name="android:textSize">32sp</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:includeFontPadding">false</item>
     </style>
@@ -90,11 +90,11 @@
     <style name="Widget.Sipdroid.KeyLetters" parent="">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:textColor">@color/text_muted</item>
+        <item name="android:textColor">#CCFFFFFF</item>
         <item name="android:textSize">10sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:letterSpacing">0.12</item>
-        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:letterSpacing">0.15</item>
+        <item name="android:layout_marginTop">1dp</item>
     </style>
 
     <style name="Widget.Sipdroid.InCallActionLabel" parent="">
