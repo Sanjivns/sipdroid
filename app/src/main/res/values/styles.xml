@@ -35,7 +35,7 @@
     </style>
 
     <!-- Inputs -->
-    <style name="Widget.Sipdroid.Input">
+    <style name="Widget.Sipdroid.Input" parent="">
         <item name="android:background">@drawable/bg_input_pill</item>
         <item name="android:textColor">@color/text_primary</item>
         <item name="android:textColorHint">@color/text_muted</item>
@@ -47,7 +47,7 @@
     </style>
 
     <!-- Round icon knob -->
-    <style name="Widget.Sipdroid.IconKnob">
+    <style name="Widget.Sipdroid.IconKnob" parent="">
         <item name="android:background">@drawable/bg_icon_button</item>
         <item name="android:padding">10dp</item>
         <item name="android:minWidth">44dp</item>
@@ -55,7 +55,7 @@
     </style>
 
     <!-- Primary call button -->
-    <style name="Widget.Sipdroid.CallButton">
+    <style name="Widget.Sipdroid.CallButton" parent="">
         <item name="android:background">@drawable/bg_call_button</item>
         <item name="android:textColor">#062018</item>
         <item name="android:textSize">17sp</item>
@@ -66,7 +66,7 @@
     </style>
 
     <!-- Small translucent control pill (used by in-call surfaces) -->
-    <style name="Widget.Sipdroid.ControlPill">
+    <style name="Widget.Sipdroid.ControlPill" parent="">
         <item name="android:background">@drawable/bg_control_pill</item>
         <item name="android:textColor">@color/text_primary</item>
         <item name="android:textSize">14sp</item>
