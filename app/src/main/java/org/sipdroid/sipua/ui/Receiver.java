@@ -81,8 +81,6 @@ import android.text.TextUtils;
 import org.sipdroid.sipua.DebugLog;
 import android.widget.RemoteViews;
 
-import androidx.annotation.NonNull;
-import androidx.core.app.NotificationCompat;
 
 import org.sipdroid.media.Bluetooth;
 import org.sipdroid.media.RtpStreamReceiver;
@@ -334,25 +332,25 @@ import org.zoolu.sip.provider.SipProvider;
 			}
 	        NotificationManager mNotificationMgr = (NotificationManager) mContext.getSystemService(Context.NOTIFICATION_SERVICE);
 	        if (text != null) {
-		        NotificationCompat.Builder notification;
+		        Notification.Builder notification;
 			    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
 			        mNotificationMgr.createNotificationChannel(new NotificationChannel("status", "Status", NotificationManager.IMPORTANCE_LOW));
 			        mNotificationMgr.createNotificationChannel(new NotificationChannel("call", "Call", NotificationManager.IMPORTANCE_HIGH));
 			        mNotificationMgr.createNotificationChannel(new NotificationChannel("missed", "Missed Call", NotificationManager.IMPORTANCE_LOW));
 			        mNotificationMgr.createNotificationChannel(new NotificationChannel("message", "Voice Message", NotificationManager.IMPORTANCE_HIGH));
-			        notification = new NotificationCompat.Builder(mContext,"status");
+			        notification = new Notification.Builder(mContext,"status");
 			    } else
-			    	notification = new NotificationCompat.Builder(mContext);
+			    	notification = new Notification.Builder(mContext);
 		        notification.setSmallIcon(mInCallResId);
 				if (type == MISSED_CALL_NOTIFICATION) {
 					    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
-							notification = new NotificationCompat.Builder(mContext,"missed")
+							notification = new Notification.Builder(mContext,"missed")
 									.setSmallIcon(mInCallResId)
 									.setContentIntent(PendingIntent.getActivity(mContext, 0, createCallLogIntent(), flags))
 									.setContentTitle(mContext.getString(R.string.app_name))
 									.setContentText(text);
 					    else
-							notification = new NotificationCompat.Builder(mContext)
+							notification = new Notification.Builder(mContext)
 									.setSmallIcon(mInCallResId)
 									.setContentIntent(PendingIntent.getActivity(mContext, 0, createCallLogIntent(), flags))
 									.setContentTitle(mContext.getString(R.string.app_name))
@@ -362,9 +360,9 @@ import org.zoolu.sip.provider.SipProvider;
 	        		switch (type) {
 		        	case MWI_NOTIFICATION:
 					    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-						    notification = new NotificationCompat.Builder(mContext,"message");
+						    notification = new Notification.Builder(mContext,"message");
 					    } else
-					    	notification = new NotificationCompat.Builder(mContext);
+					    	notification = new Notification.Builder(mContext);
 				        notification.setSmallIcon(mInCallResId);
 				        notification.setAutoCancel(true);
 						notification.setContentIntent(PendingIntent.getActivity(mContext, 0,
@@ -376,7 +374,7 @@ import org.zoolu.sip.provider.SipProvider;
 						break;
 		        	case CALL_NOTIFICATION:
 					    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && !InCallScreen.started)
-					    	notification = new NotificationCompat.Builder(mContext,"call")
+					    	notification = new Notification.Builder(mContext,"call")
 		        				.setFullScreenIntent(PendingIntent.getActivity(mContext, 0,
 		        						createIntent(Sipdroid.class), flags), true)
 		        				.setSmallIcon(mInCallResId);
@@ -393,7 +391,7 @@ import org.zoolu.sip.provider.SipProvider;
 		        	notification.setOngoing(true);
 			        RemoteViews contentView = new RemoteViews(mContext.getPackageName(),
 	                        R.layout.ongoing_call_notification);
-			        contentView.setImageViewResource(R.id.icon, notification.getNotification().icon);
+			        contentView.setImageViewResource(R.id.icon, mInCallResId);
 					if (base != 0) {
 						contentView.setChronometer(R.id.text1, base, text+" (%s)", true);
 					} else if (type >= REGISTER_NOTIFICATION) {
@@ -409,9 +407,11 @@ import org.zoolu.sip.provider.SipProvider;
 									mSipdroidEngine.user_profiles[type-REGISTER_NOTIFICATION].realm_orig);
 	        		} else
 						contentView.setTextViewText(R.id.text1, text);
-					notification.setCustomContentView(contentView);
+					if (android.os.Build.VERSION.SDK_INT >= 24)
+						notification.setCustomContentView(contentView);
 		        }
-				notification.setStyle(new androidx.core.app.NotificationCompat.DecoratedCustomViewStyle());
+				if (android.os.Build.VERSION.SDK_INT >= 24)
+					notification.setStyle(new Notification.DecoratedCustomViewStyle());
 				if (type == REGISTER_NOTIFICATION_0)
 					type = REGISTER_NOTIFICATION;
 				else if (type >= REGISTER_NOTIFICATION)

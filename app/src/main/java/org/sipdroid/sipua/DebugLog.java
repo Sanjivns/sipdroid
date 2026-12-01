@@ -6,8 +6,6 @@ import android.net.Uri;
 import android.preference.PreferenceManager;
 import android.util.Log;
 
-import androidx.core.content.FileProvider;
-
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -116,8 +114,7 @@ public final class DebugLog {
         if (!file.exists() || file.length() == 0) {
             return;
         }
-        Uri uri = FileProvider.getUriForFile(
-                context, context.getPackageName() + ".fileprovider", file);
+        Uri uri = DebugLogProvider.uri(context);
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_STREAM, uri);
