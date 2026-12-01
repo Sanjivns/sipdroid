@@ -167,7 +167,7 @@ public class Log {
 
 	/** Flushes */
 	protected Log flush() {
-		if (verbose_level > 0)
+		if (verbose_level > 0 && out_stream != null)
 			out_stream.flush();
 		return this;
 	}
@@ -177,7 +177,8 @@ public class Log {
 	/** Closes the log */
 	public void close() {
 		do_log = false;
-		out_stream.close();
+		if (out_stream != null)
+			out_stream.close();
 	}
 
 	/** Logs the Exception */
@@ -231,17 +232,19 @@ public class Log {
 	public Log print(String message, int level) {
 		if (do_log && level <= verbose_level) {
 			org.sipdroid.sipua.DebugLog.i("SIP", message);
-			if (log_tag != null)
-				out_stream.print(log_tag + ": " + message);
-			else
-				out_stream.print(message);
+			if (out_stream != null) {
+				if (log_tag != null)
+					out_stream.print(log_tag + ": " + message);
+				else
+					out_stream.print(message);
 
-			if (max_size >= 0) {
-				counter += tag_size + message.length();
-				if (counter > max_size) {
-					out_stream
-							.println("\r\n----MAXIMUM LOG SIZE----\r\nSuccessive logs are lost.");
-					do_log = false;
+				if (max_size >= 0) {
+					counter += tag_size + message.length();
+					if (counter > max_size) {
+						out_stream
+								.println("\r\n----MAXIMUM LOG SIZE----\r\nSuccessive logs are lost.");
+						do_log = false;
+					}
 				}
 			}
 		}
