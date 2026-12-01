@@ -333,7 +333,7 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
 	public boolean onPreferenceTreeClick(PreferenceScreen preferenceScreen, Preference preference) {
 		boolean handled = super.onPreferenceTreeClick(preferenceScreen, preference);
 		if (preference instanceof PreferenceScreen) {
-			Dialog d = ((PreferenceScreen) preference).getDialog();
+			final Dialog d = ((PreferenceScreen) preference).getDialog();
 			if (d != null) {
 				if (d.getWindow() != null) {
 					d.getWindow().setBackgroundDrawableResource(R.color.bg_canvas);
@@ -341,6 +341,23 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
 				View list = d.findViewById(android.R.id.list);
 				if (list instanceof ListView) {
 					stylePreferenceList((ListView) list);
+				}
+				int abId = getResources().getIdentifier("action_bar", "id", "android");
+				View ab = abId != 0 ? d.findViewById(abId) : null;
+				if (ab instanceof android.widget.Toolbar) {
+					((android.widget.Toolbar) ab).setNavigationOnClickListener(new View.OnClickListener() {
+						public void onClick(View v) {
+							d.dismiss();
+						}
+					});
+				}
+				View home = d.findViewById(android.R.id.home);
+				if (home != null) {
+					home.setOnClickListener(new View.OnClickListener() {
+						public void onClick(View v) {
+							d.dismiss();
+						}
+					});
 				}
 			}
 		}
