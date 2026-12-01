@@ -53,7 +53,7 @@ import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.provider.MediaStore;
 import android.telephony.TelephonyManager;
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -199,7 +199,7 @@ public class VideoCamera extends CallScreen implements
 
 	@Override
     public void onResume() {
-		if (!Sipdroid.release) Log.i("SipUA:","on resume");
+		if (!Sipdroid.release) DebugLog.i("SipUA:","on resume");
         justplay = intent.hasExtra("justplay");
         if (!justplay) {
 			receiver = new LocalSocket();
@@ -337,10 +337,10 @@ public class VideoCamera extends CallScreen implements
     // initializeVideo() starts preview and prepare media recorder.
     // Returns false if initializeVideo fails
     private boolean initializeVideo() {
-        Log.v(TAG, "initializeVideo");
+        DebugLog.v(TAG, "initializeVideo");
         
         if (mSurfaceHolder == null) {
-            Log.v(TAG, "SurfaceHolder is null");
+            DebugLog.v(TAG, "SurfaceHolder is null");
             return false;
         }
 
@@ -367,7 +367,7 @@ public class VideoCamera extends CallScreen implements
 				}
 				catch (Exception ex)
 				{
-					Log.d(TAG, ex.toString());
+					DebugLog.d(TAG, ex.toString());
 				}
 			} else {
 				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.GINGERBREAD) {
@@ -413,7 +413,7 @@ public class VideoCamera extends CallScreen implements
     }
 
     private void releaseMediaRecorder() {
-        Log.v(TAG, "Releasing media recorder.");
+        DebugLog.v(TAG, "Releasing media recorder.");
         if (mMediaRecorder != null) {
             mMediaRecorder.reset();
             if (mCamera != null) {
@@ -436,7 +436,7 @@ public class VideoCamera extends CallScreen implements
     boolean change;
     
     private void startVideoRecording() {
-        Log.v(TAG, "startVideoRecording");
+        DebugLog.v(TAG, "startVideoRecording");
 
             if (Receiver.listener_video == null) {
     			Receiver.listener_video = this;   	
@@ -582,7 +582,7 @@ public class VideoCamera extends CallScreen implements
     }
 
     private void stopVideoRecording() {
-        Log.v(TAG, "stopVideoRecording");
+        DebugLog.v(TAG, "stopVideoRecording");
         if (mMediaRecorderRecording || mMediaRecorder != null) {
     		Receiver.listener_video = null;
     		t.interrupt();
@@ -594,7 +594,7 @@ public class VideoCamera extends CallScreen implements
                     mMediaRecorder.setOnInfoListener(null);
                     mMediaRecorder.stop();
                 } catch (RuntimeException e) {
-                    Log.e(TAG, "stop fail: " + e.getMessage());
+                    DebugLog.e(TAG, "stop fail: " + e.getMessage());
                 }
 
                 mMediaRecorderRecording = false;

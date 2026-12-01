@@ -37,7 +37,7 @@ import android.net.Uri;
 import android.provider.Contacts.People;
 import android.text.TextUtils;
 import android.util.AttributeSet;
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -196,7 +196,7 @@ public class CallCard extends FrameLayout
             // ==> Possibly during the "call ended" state, for 5 seconds
             //     *after* a call ends...
             // For now:
-            Log.w(LOG_TAG, "CallCard updateState: overall Phone state is " + state);
+            DebugLog.w(LOG_TAG, "CallCard updateState: overall Phone state is " + state);
             updateForegroundCall(phone);
         }
     }
@@ -303,11 +303,11 @@ public class CallCard extends FrameLayout
 
             case IDLE:
                 // The "main CallCard" should never display an idle call!
-                Log.w(LOG_TAG, "displayMainCallStatus: IDLE call in the main call card!");
+                DebugLog.w(LOG_TAG, "displayMainCallStatus: IDLE call in the main call card!");
                 break;
 
             default:
-                Log.w(LOG_TAG, "displayMainCallStatus: unexpected call state: " + state);
+                DebugLog.w(LOG_TAG, "displayMainCallStatus: unexpected call state: " + state);
                 break;
         }
 
@@ -360,7 +360,7 @@ public class CallCard extends FrameLayout
                         if (DBG) log("   ==> Got CallerInfoToken; updating display: ci = " + ci);
                         updateDisplayForPerson(ci, false, true, call);
                     } else {
-                        Log.w(LOG_TAG, "displayMainCallStatus: runQuery was false, "
+                        DebugLog.w(LOG_TAG, "displayMainCallStatus: runQuery was false, "
                               + "but we didn't have a cached CallerInfo object!  o = " + o);
                         // TODO: any easy way to recover here (given that
                         // the CallCard is probably displaying stale info
@@ -986,6 +986,6 @@ public class CallCard extends FrameLayout
     // Debugging / testing code
 
     private void log(String msg) {
-        Log.d(LOG_TAG, "[CallCard " + this + "] " + msg);
+        DebugLog.d(LOG_TAG, "[CallCard " + this + "] " + msg);
     }
 }

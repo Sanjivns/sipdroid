@@ -311,5 +311,10 @@
 
 <string name="help_speakerphone">Press and hold volume buttons to force talk</string>
 <string name="menu_create">New PBX linked to my Google Voice</string>
+<string name="settings_debug">Debugging</string>
+<string name="settings_debug_log">Record debug log</string>
+<string name="settings_debug_log2">Save app logs and crashes to a file you can share</string>
+<string name="settings_debug_share">Share debug log</string>
+<string name="settings_debug_share2">Send the saved log file to support</string>
 
 </resources>

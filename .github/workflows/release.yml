@@ -1,0 +1,76 @@
+name: Build & Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages and NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SIPDROID_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'sipdroid' }}
+          SIPDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'sipdroid' }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
+          else
+            keytool -genkeypair -v -keystore release.keystore -alias sipdroid \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$SIPDROID_STORE_PASSWORD" \
+              -keypass "$SIPDROID_KEY_PASSWORD" \
+              -dname "CN=Sipdroid Open Source"
+          fi
+
+      - name: Build release APK
+        env:
+          SIPDROID_KEYSTORE: release.keystore
+          SIPDROID_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'sipdroid' }}
+          SIPDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'sipdroid' }}
+          SIPDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'sipdroid' }}
+        run: gradle assembleRelease --stacktrace --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sipdroid-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v7.1.{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Sipdroid v7.1.{0}', github.run_number) }}
+          files: app/build/outputs/apk/release/*.apk
+          generate_release_notes: true
+          make_latest: true

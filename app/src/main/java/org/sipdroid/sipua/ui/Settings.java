@@ -41,8 +41,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.preference.CheckBoxPreference;
 import android.preference.ListPreference;
+import android.preference.Preference;
 import android.preference.PreferenceActivity;
 import android.preference.PreferenceManager;
+import org.sipdroid.sipua.DebugLog;
 import android.text.InputType;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -261,6 +263,14 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
     	if (Receiver.mContext == null) Receiver.mContext = this;
 		addPreferencesFromResource(R.xml.preferences);
 		setDefaultValues();
+		Preference dbgShare = getPreferenceScreen().findPreference("debug_share");
+		if (dbgShare != null)
+			dbgShare.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+				public boolean onPreferenceClick(Preference preference) {
+					DebugLog.share(Settings.this);
+					return true;
+				}
+			});
 		if (Build.VERSION.SDK_INT >= 24) {
 			SettingsNew.ignoreBattery(this);
 		}
@@ -484,6 +494,11 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
 	public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
     	if (!Thread.currentThread().getName().equals("main"))
     		return;
+
+		if (DebugLog.PREF.equals(key)) {
+			DebugLog.setEnabled(sharedPreferences.getBoolean(key, false));
+			return;
+		}
         	
 		if (key.startsWith(PREF_PORT) && sharedPreferences.getString(key, DEFAULT_PORT).equals("0")) {
 	   		Editor edit = sharedPreferences.edit();

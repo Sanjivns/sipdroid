@@ -78,7 +78,7 @@ import android.telephony.TelephonyCallback;
 import android.telephony.TelephonyDisplayInfo;
 import android.telephony.TelephonyManager;
 import android.text.TextUtils;
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 import android.widget.RemoteViews;
 
 import androidx.annotation.NonNull;
@@ -524,7 +524,7 @@ import org.zoolu.sip.provider.SipProvider;
 		
 		@TargetApi(23)
 		public static void alarm(int renew_time,Class <?>cls) {
-       		if (!Sipdroid.release) Log.i("SipUA:","alarm "+renew_time);
+       		if (!Sipdroid.release) DebugLog.i("SipUA:","alarm "+renew_time);
 	        Intent intent = new Intent(mContext, cls);
 			int flags = 0;
 			if (Build.VERSION.SDK_INT >= 31)
@@ -677,7 +677,7 @@ import org.zoolu.sip.provider.SipProvider;
 				return false;
 			}
 			if (wi != null) {
-        		if (!Sipdroid.release) Log.i("SipUA:","isFastWifi() "+WifiInfo.getDetailedStateOf(wi.getSupplicantState())
+        		if (!Sipdroid.release) DebugLog.i("SipUA:","isFastWifi() "+WifiInfo.getDetailedStateOf(wi.getSupplicantState())
         				+" "+wi.getIpAddress());
 	        	if (wi.getIpAddress() != 0 && (WifiInfo.getDetailedStateOf(wi.getSupplicantState()) == DetailedState.OBTAINING_IPADDR
 	        			|| WifiInfo.getDetailedStateOf(wi.getSupplicantState()) == DetailedState.CONNECTED)
@@ -778,7 +778,7 @@ import org.zoolu.sip.provider.SipProvider;
 	        String intentAction = intent.getAction();
 	        
 	        if (!Sipdroid.on(context)) return;
-        	if (!Sipdroid.release) Log.i("SipUA:",intentAction);
+        	if (!Sipdroid.release) DebugLog.i("SipUA:",intentAction);
         	if (mContext == null) mContext = context;
 	        if (intentAction.equals(Intent.ACTION_BOOT_COMPLETED)){
 	        	on_vpn(false);

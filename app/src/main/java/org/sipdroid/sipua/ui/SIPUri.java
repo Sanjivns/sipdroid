@@ -34,7 +34,7 @@ import android.os.Bundle;
 import android.preference.PreferenceManager;
 import android.provider.ContactsContract;
 import android.provider.ContactsContract.CommonDataKinds.Phone;
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 import android.view.Window;
 
 public class SIPUri extends Activity {
@@ -93,7 +93,7 @@ public class SIPUri extends Activity {
 					target = uri.getLastPathSegment();
 			}
 		}
-		if (!Sipdroid.release) Log.v("SIPUri", "sip uri: " + target);
+		if (!Sipdroid.release) DebugLog.v("SIPUri", "sip uri: " + target);
 		if (!target.contains("@") && ask) {
 			final String items[] = target.split("&");
 			item = 0;

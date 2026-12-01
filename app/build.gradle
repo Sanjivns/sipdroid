@@ -1,26 +1,54 @@
 apply plugin: 'com.android.application'
 
+// Release signing: use a keystore from the environment/CI if present,
+// otherwise fall back to the debug key so CI can still produce an APK.
+def keystorePath = System.getenv("SIPDROID_KEYSTORE") ?: "release.keystore"
+def hasKeystore = file(keystorePath).exists()
+
 android {
-    compileSdkVersion 35
-    buildToolsVersion "33.0.0"
+    namespace 'org.sipdroid.sipua'
+    compileSdk 35
+    ndkVersion "27.0.12077973"
 
     defaultConfig {
         applicationId "org.sipdroid.sipua"
-        minSdkVersion 16
-        targetSdkVersion 35
+        minSdk 21
+        targetSdk 35
+        versionCode 148
+        versionName "7.1"
+
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (hasKeystore) {
+                storeFile file(keystorePath)
+                storePassword System.getenv("SIPDROID_STORE_PASSWORD") ?: "sipdroid"
+                keyAlias System.getenv("SIPDROID_KEY_ALIAS") ?: "sipdroid"
+                keyPassword System.getenv("SIPDROID_KEY_PASSWORD") ?: "sipdroid"
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
+            signingConfig hasKeystore ? signingConfigs.release : signingConfigs.debug
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.txt'
-
-            ndk.abiFilters 'x86', 'x86_64', 'arm64-v8a'
         }
     }
 
-    lintOptions {
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
         checkReleaseBuilds false
+        abortOnError false
     }
 
     externalNativeBuild {
@@ -28,9 +56,9 @@ android {
             path 'src/main/jni/Android.mk'
         }
     }
-    namespace 'org.sipdroid.sipua'
+}
 
-    dependencies {
-        implementation 'androidx.media:media:1.6.0'
-    }
+dependencies {
+    implementation 'androidx.media:media:1.6.0'
+    implementation 'androidx.core:core:1.13.1'
 }

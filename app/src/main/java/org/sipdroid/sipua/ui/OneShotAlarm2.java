@@ -28,14 +28,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.preference.PreferenceManager;
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 
 public class OneShotAlarm2 extends BroadcastReceiver {
 
     @TargetApi(26)
 	@Override
 	public void onReceive(Context context, Intent intent) {
-    	if (!Sipdroid.release) Log.i("SipUA:","alarm2");
+    	if (!Sipdroid.release) DebugLog.i("SipUA:","alarm2");
 		for (int i = 0; i < SipdroidEngine.LINES; i++)
 			if (PreferenceManager.getDefaultSharedPreferences(context).getBoolean(Settings.PREF_WLAN+(i!=0?i:""), Settings.DEFAULT_WLAN) ||
 	        		PreferenceManager.getDefaultSharedPreferences(context).getBoolean(Settings.PREF_3G+(i!=0?i:""), Settings.DEFAULT_3G) ||

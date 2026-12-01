@@ -32,7 +32,7 @@ import android.os.Message;
 import android.provider.ContactsContract;
 import android.telephony.PhoneNumberUtils;
 import android.text.TextUtils;
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 
 /**
  * ASYNCHRONOUS QUERY API
@@ -347,6 +347,6 @@ public class CallerInfoAsyncQuery {
      * static logging method
      */
     private static void log(String msg) {
-        Log.d(LOG_TAG, msg);
+        DebugLog.d(LOG_TAG, msg);
     }   
 }

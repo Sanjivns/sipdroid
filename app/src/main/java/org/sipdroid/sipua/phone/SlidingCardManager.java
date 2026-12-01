@@ -27,7 +27,7 @@ import org.sipdroid.sipua.ui.Receiver;
 
 import android.content.Context;
 import android.os.SystemClock;
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -346,7 +346,7 @@ public class SlidingCardManager implements ViewTreeObserver.OnGlobalLayoutListen
         // if (DBG) log("handleCallCardTouchEvent(" + ev + ")...");
 
         if (mInCallScreen == null || mInCallScreen.isFinishing()) {
-            Log.i(LOG_TAG, "handleCallCardTouchEvent: InCallScreen gone; ignoring touch...");
+            DebugLog.i(LOG_TAG, "handleCallCardTouchEvent: InCallScreen gone; ignoring touch...");
             return;
         }
 
@@ -598,7 +598,7 @@ public class SlidingCardManager implements ViewTreeObserver.OnGlobalLayoutListen
     }
 
     private void log(String msg) {
-        Log.d(LOG_TAG, "[" + this + "] " + msg);
+        DebugLog.d(LOG_TAG, "[" + this + "] " + msg);
     }
 
     boolean first = true;

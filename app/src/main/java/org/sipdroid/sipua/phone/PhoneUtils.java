@@ -26,7 +26,7 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.text.TextUtils;
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 
 import org.sipdroid.sipua.*;
 
@@ -207,5 +207,5 @@ static String getCompactNameFromCallerInfo(CallerInfo ci, Context context) {
     return compactName;
 }
 private static void log(String msg) {
-    Log.d(LOG_TAG, "[PhoneUtils] " + msg);
+    DebugLog.d(LOG_TAG, "[PhoneUtils] " + msg);
 }}

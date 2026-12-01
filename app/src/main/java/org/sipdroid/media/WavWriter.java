@@ -22,7 +22,7 @@ package org.sipdroid.media;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 
 // Simple class allowing one to write to a wav file and send the
 // left and right channel data in different function calls.
@@ -72,7 +72,7 @@ public class WavWriter
 		catch (IOException e)
 		{
 			e.printStackTrace();
-			Log.e("CallRecorder", "Error creating output file.");
+			DebugLog.e("CallRecorder", "Error creating output file.");
 			raf = null;
 		}
 	}
@@ -111,7 +111,7 @@ public class WavWriter
 		catch (IOException e)
 		{
 			e.printStackTrace();
-			Log.e("CallRecorder", "Error writing to output file.");
+			DebugLog.e("CallRecorder", "Error writing to output file.");
 		}
 	}
 	
@@ -147,7 +147,7 @@ public class WavWriter
 		catch (IOException e)
 		{
 			e.printStackTrace();
-			Log.e("CallRecorder", "Error writing to output file.");
+			DebugLog.e("CallRecorder", "Error writing to output file.");
 		}
 	}
 	
@@ -169,7 +169,7 @@ public class WavWriter
 		catch (IOException e)
 		{
 			e.printStackTrace();
-			Log.e("CallRecorder", "Error writing final data to output file.");
+			DebugLog.e("CallRecorder", "Error writing final data to output file.");
 		}
 	}
 	

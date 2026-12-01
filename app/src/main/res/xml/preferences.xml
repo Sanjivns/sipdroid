@@ -230,4 +230,14 @@
 				android:key="bluetooth"
 				android:title="@string/menu_bluetooth" />
 	</PreferenceScreen>
+	<PreferenceScreen android:title="@string/settings_debug">
+		<CheckBoxPreference
+			android:key="debug_log"
+			android:title="@string/settings_debug_log"
+			android:summary="@string/settings_debug_log2" />
+		<Preference
+			android:key="debug_share"
+			android:title="@string/settings_debug_share"
+			android:summary="@string/settings_debug_share2" />
+	</PreferenceScreen>
 </PreferenceScreen>

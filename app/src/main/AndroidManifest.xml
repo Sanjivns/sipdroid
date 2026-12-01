@@ -24,10 +24,7 @@
 /////////////////////////////////////////////////////////////////////
  -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-	android:versionName="7.0"
-    android:versionCode="147"
     android:installLocation="auto">
-	<uses-sdk android:minSdkVersion="16" android:targetSdkVersion="35"/>
 	<supports-screens
           android:normalScreens="true"
           android:smallScreens="true"
@@ -37,7 +34,7 @@
 	<uses-feature android:name="android.hardware.telephony" android:required="false"/>
 	<uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 	<uses-feature android:name="android.hardware.wifi" android:required="false"/>
-	<application android:icon="@drawable/icon64" android:label="@string/app_name" android:theme="@style/MyHoloTheme">
+	<application android:name=".SipdroidApp" android:icon="@drawable/icon64" android:label="@string/app_name" android:theme="@style/MyHoloTheme">
         <activity android:name="org.sipdroid.sipua.ui.Sipdroid" android:label="@string/app_name" android:launchMode="singleInstance"
         	android:exported="true" android:configChanges="orientation|keyboardHidden" android:showWhenLocked="true" android:showOnLockScreen="true">
             <intent-filter>
@@ -134,6 +131,15 @@
         </receiver>
        	<service android:name=".ui.RegisterService" android:label="@string/app_name"
 			android:foregroundServiceType="phoneCall"/>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 	<uses-permission android:name="android.permission.INTERNET"></uses-permission>
 	<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"></uses-permission>

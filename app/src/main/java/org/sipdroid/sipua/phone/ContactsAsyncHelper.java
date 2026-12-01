@@ -33,7 +33,7 @@ import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.Message;
 import android.provider.ContactsContract;
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 import android.view.View;
 import android.widget.ImageView;
 
@@ -127,7 +127,7 @@ public class ContactsAsyncHelper extends Handler {
             // if the connection does not exist, see if the 
             // mCurrentCallerInfo is also null to match.
             if (connection == null) {
-                if (DBG) Log.d(LOG_TAG, "isDifferentImageRequest: connection is null");
+                if (DBG) DebugLog.d(LOG_TAG, "isDifferentImageRequest: connection is null");
                 return (mCurrentCallerInfo != null);
             }
             Object o = connection.getUserData();
@@ -204,11 +204,11 @@ public class ContactsAsyncHelper extends Handler {
                     if (inputStream != null) {
                         args.result = Drawable.createFromStream(inputStream, args.uri.toString());
 
-                        if (DBG) Log.d(LOG_TAG, "Loading image: " + msg.arg1 +
+                        if (DBG) DebugLog.d(LOG_TAG, "Loading image: " + msg.arg1 +
                                 " token: " + msg.what + " image URI: " + args.uri);
                     } else {
                         args.result = null;
-                        if (DBG) Log.d(LOG_TAG, "Problem with image: " + msg.arg1 + 
+                        if (DBG) DebugLog.d(LOG_TAG, "Problem with image: " + msg.arg1 + 
                                 " token: " + msg.what + " image URI: " + args.uri + 
                                 ", using default image.");
                     }
@@ -268,7 +268,7 @@ public class ContactsAsyncHelper extends Handler {
         // in case the source caller info is null, the URI will be null as well.
         // just update using the placeholder image in this case.
         if (person == null) {
-            if (DBG) Log.d(LOG_TAG, "target image is null, just display placeholder.");
+            if (DBG) DebugLog.d(LOG_TAG, "target image is null, just display placeholder.");
             imageView.setVisibility(View.VISIBLE);
             imageView.setImageResource(placeholderImageResource);
             return;
@@ -292,7 +292,7 @@ public class ContactsAsyncHelper extends Handler {
         msg.arg1 = EVENT_LOAD_IMAGE;
         msg.obj = args;
         
-        if (DBG) Log.d(LOG_TAG, "Begin loading image: " + args.uri + 
+        if (DBG) DebugLog.d(LOG_TAG, "Begin loading image: " + args.uri + 
                 ", displaying default image for now.");
         
         // set the default image first, when the query is complete, we will
@@ -340,7 +340,7 @@ public class ContactsAsyncHelper extends Handler {
                 
                 // notify the listener if it is there.
                 if (args.listener != null) {
-                    if (DBG) Log.d(LOG_TAG, "Notifying listener: " + args.listener.toString() + 
+                    if (DBG) DebugLog.d(LOG_TAG, "Notifying listener: " + args.listener.toString() + 
                             " image: " + args.uri + " completed");
                     args.listener.onImageLoadComplete(msg.what, args.cookie, args.view,
                             imagePresent);

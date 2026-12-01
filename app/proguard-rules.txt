@@ -1,0 +1,6 @@
+# Keep JNI entry classes — they are loaded by name from native code.
+-keep class org.sipdroid.codecs.** { *; }
+-keep class org.sipdroid.media.** { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}

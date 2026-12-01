@@ -28,7 +28,7 @@ import android.net.Uri;
 import android.provider.ContactsContract;
 import android.provider.ContactsContract.CommonDataKinds.Phone;
 import android.util.Config;
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 
 /**
  * Looks up caller information for the given phone number.
@@ -116,7 +116,7 @@ public class CallerInfo {
         info.cachedPhoto = null;
         info.isCachedPhotoCurrent = false;
         
-        if (Config.LOGV) Log.v(TAG, "construct callerInfo from cursor");
+        if (Config.LOGV) DebugLog.v(TAG, "construct callerInfo from cursor");
         
         if (cursor != null) {
             while (cursor.moveToNext()) {

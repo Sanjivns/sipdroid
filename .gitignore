@@ -1,8 +1,11 @@
+# Build output
 build/
-.idea/
 .gradle/
+.idea/
 local.properties
 import-summary.txt
-gradle/
-gradlew
-gradlew.bat
+
+# Signing material — never commit keystores
+release.keystore
+*.jks
+*.keystore

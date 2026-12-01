@@ -8,7 +8,7 @@ import java.net.InetAddress;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 
 import com.jstun.core.attribute.ChangeRequest;
 import com.jstun.core.attribute.ChangedAddress;
@@ -81,7 +81,7 @@ public class DiscoveryTest {
 				byte[] data = sendMH.getBytes();
 				DatagramPacket send = new DatagramPacket(data, data.length);
 				socketTest1.send(send);
-				Log.d(TAG, "Test 1: Binding Request sent.");
+				DebugLog.d(TAG, "Test 1: Binding Request sent.");
 			
 				MessageHeader receiveMH = new MessageHeader();
 				while (!(receiveMH.equalTransactionID(sendMH))) {
@@ -96,35 +96,35 @@ public class DiscoveryTest {
 				ErrorCode ec = (ErrorCode) receiveMH.getMessageAttribute(MessageAttribute.MessageAttributeType.ErrorCode);
 				if (ec != null) {
 					di.setError(ec.getResponseCode(), ec.getReason());
-					Log.d(TAG, "Message header contains an Errorcode message attribute.");
+					DebugLog.d(TAG, "Message header contains an Errorcode message attribute.");
 					return false;
 				}
 				if ((ma == null) || (ca == null)) {
 					di.setError(700, "The server is sending an incomplete response (Mapped Address and Changed Address message attributes are missing). The client should not retry.");
-					Log.d(TAG, "Response does not contain a Mapped Address or Changed Address message attribute.");
+					DebugLog.d(TAG, "Response does not contain a Mapped Address or Changed Address message attribute.");
 					return false;
 				} else {
 					di.setPublicIP(ma.getAddress().getInetAddress());
 					if ((ma.getPort() == socketTest1.getLocalPort()) && (ma.getAddress().getInetAddress().equals(socketTest1.getLocalAddress()))) {
-						Log.d(TAG, "Node is not natted.");
+						DebugLog.d(TAG, "Node is not natted.");
 						nodeNatted = false;
 					} else {
-						Log.d(TAG, "Node is natted.");
+						DebugLog.d(TAG, "Node is natted.");
 					}
 					return true;
 				}
 			} catch (SocketTimeoutException ste) {
 				if (timeSinceFirstTransmission < 3000) { // was 7900
-					Log.d(TAG, "Test 1: Socket timeout while receiving the response.");
+					DebugLog.d(TAG, "Test 1: Socket timeout while receiving the response.");
 					timeSinceFirstTransmission += timeout;
 					int timeoutAddValue = (timeSinceFirstTransmission * 2);
 					if (timeoutAddValue > 1600) timeoutAddValue = 1600;
 					timeout = timeoutAddValue;
 				} else {
 					// node is not capable of udp communication
-					Log.d(TAG, "Test 1: Socket timeout while receiving the response. Maximum retry limit exceed. Give up.");
+					DebugLog.d(TAG, "Test 1: Socket timeout while receiving the response. Maximum retry limit exceed. Give up.");
 					di.setBlockedUDP();
-					Log.d(TAG, "Node is not capable of UDP communication.");
+					DebugLog.d(TAG, "Node is not capable of UDP communication.");
 					return false;
 				}
 			} 
@@ -152,7 +152,7 @@ public class DiscoveryTest {
 				byte[] data = sendMH.getBytes(); 
 				DatagramPacket send = new DatagramPacket(data, data.length);
 				sendSocket.send(send);
-				Log.d(TAG, "Test 2: Binding Request sent.");
+				DebugLog.d(TAG, "Test 2: Binding Request sent.");
 				
 				int localPort = sendSocket.getLocalPort();
 				InetAddress localAddress = sendSocket.getLocalAddress();
@@ -173,29 +173,29 @@ public class DiscoveryTest {
 				ErrorCode ec = (ErrorCode) receiveMH.getMessageAttribute(MessageAttribute.MessageAttributeType.ErrorCode);
 				if (ec != null) {
 					di.setError(ec.getResponseCode(), ec.getReason());
-					Log.d(TAG, "Message header contains an Errorcode message attribute.");
+					DebugLog.d(TAG, "Message header contains an Errorcode message attribute.");
 					return false;
 				}
 				if (!nodeNatted) {
 					di.setOpenAccess();
-					Log.d(TAG, "Node has open access to the Internet (or, at least the node is behind a full-cone NAT without translation).");
+					DebugLog.d(TAG, "Node has open access to the Internet (or, at least the node is behind a full-cone NAT without translation).");
 				} else {
 					di.setFullCone();
-					Log.d(TAG, "Node is behind a full-cone NAT.");
+					DebugLog.d(TAG, "Node is behind a full-cone NAT.");
 				}
 				return false;
 			} catch (SocketTimeoutException ste) {
 				if (timeSinceFirstTransmission < 7900) {
-					Log.d(TAG, "Test 2: Socket timeout while receiving the response.");
+					DebugLog.d(TAG, "Test 2: Socket timeout while receiving the response.");
 					timeSinceFirstTransmission += timeout;
 					int timeoutAddValue = (timeSinceFirstTransmission * 2);
 					if (timeoutAddValue > 1600) timeoutAddValue = 1600;
 					timeout = timeoutAddValue;
 				} else {
-					Log.d(TAG, "Test 2: Socket timeout while receiving the response. Maximum retry limit exceed. Give up.");
+					DebugLog.d(TAG, "Test 2: Socket timeout while receiving the response. Maximum retry limit exceed. Give up.");
 					if (!nodeNatted) {
 						di.setSymmetricUDPFirewall();
-						Log.d(TAG, "Node is behind a symmetric UDP firewall.");
+						DebugLog.d(TAG, "Node is behind a symmetric UDP firewall.");
 						return false;
 					} else {
 						// not is natted
@@ -226,7 +226,7 @@ public class DiscoveryTest {
 				byte[] data = sendMH.getBytes();
 				DatagramPacket send = new DatagramPacket(data, data.length);
 				socketTest1.send(send);
-				Log.d(TAG, "Test 1 redo with changed address: Binding Request sent.");
+				DebugLog.d(TAG, "Test 1 redo with changed address: Binding Request sent.");
 				
 				MessageHeader receiveMH = new MessageHeader();
 				while (!(receiveMH.equalTransactionID(sendMH))) {
@@ -239,30 +239,30 @@ public class DiscoveryTest {
 				ErrorCode ec = (ErrorCode) receiveMH.getMessageAttribute(MessageAttribute.MessageAttributeType.ErrorCode);
 				if (ec != null) {
 					di.setError(ec.getResponseCode(), ec.getReason());
-					Log.d(TAG, "Message header contains an Errorcode message attribute.");
+					DebugLog.d(TAG, "Message header contains an Errorcode message attribute.");
 					return false;
 				}
 				if (ma2 == null) {
 					di.setError(700, "The server is sending an incomplete response (Mapped Address message attribute is missing). The client should not retry.");
-					Log.d(TAG, "Response does not contain a Mapped Address message attribute.");
+					DebugLog.d(TAG, "Response does not contain a Mapped Address message attribute.");
 					return false;
 				} else {
 					if ((ma.getPort() != ma2.getPort()) || (!(ma.getAddress().getInetAddress().equals(ma2.getAddress().getInetAddress())))) {
 						di.setSymmetric();
-						Log.d(TAG, "Node is behind a symmetric NAT.");
+						DebugLog.d(TAG, "Node is behind a symmetric NAT.");
 						return false;
 					}
 				}
 				return true;
 			} catch (SocketTimeoutException ste2) {
 				if (timeSinceFirstTransmission < 7900) {
-					Log.d(TAG, "Test 1 redo with changed address: Socket timeout while receiving the response.");
+					DebugLog.d(TAG, "Test 1 redo with changed address: Socket timeout while receiving the response.");
 					timeSinceFirstTransmission += timeout;
 					int timeoutAddValue = (timeSinceFirstTransmission * 2);
 					if (timeoutAddValue > 1600) timeoutAddValue = 1600;
 					timeout = timeoutAddValue;
 				} else {
-					Log.d(TAG, "Test 1 redo with changed address: Socket timeout while receiving the response.  Maximum retry limit exceed. Give up.");
+					DebugLog.d(TAG, "Test 1 redo with changed address: Socket timeout while receiving the response.  Maximum retry limit exceed. Give up.");
 					return false;
 				}
 			}
@@ -289,7 +289,7 @@ public class DiscoveryTest {
 				byte[] data = sendMH.getBytes();
 				DatagramPacket send = new DatagramPacket(data, data.length);
 				sendSocket.send(send);
-				Log.d(TAG, "Test 3: Binding Request sent.");
+				DebugLog.d(TAG, "Test 3: Binding Request sent.");
 				
 				int localPort = sendSocket.getLocalPort();
 				InetAddress localAddress = sendSocket.getLocalAddress();
@@ -310,25 +310,25 @@ public class DiscoveryTest {
 				ErrorCode ec = (ErrorCode) receiveMH.getMessageAttribute(MessageAttribute.MessageAttributeType.ErrorCode);
 				if (ec != null) {
 					di.setError(ec.getResponseCode(), ec.getReason());
-					Log.d(TAG, "Message header contains an Errorcode message attribute.");
+					DebugLog.d(TAG, "Message header contains an Errorcode message attribute.");
 					return;
 				}
 				if (nodeNatted) {
 					di.setRestrictedCone();
-					Log.d(TAG, "Node is behind a restricted NAT.");
+					DebugLog.d(TAG, "Node is behind a restricted NAT.");
 					return;
 				}
 			} catch (SocketTimeoutException ste) {
 				if (timeSinceFirstTransmission < 7900) {
-					Log.d(TAG, "Test 3: Socket timeout while receiving the response.");
+					DebugLog.d(TAG, "Test 3: Socket timeout while receiving the response.");
 					timeSinceFirstTransmission += timeout;
 					int timeoutAddValue = (timeSinceFirstTransmission * 2);
 					if (timeoutAddValue > 1600) timeoutAddValue = 1600;
 					timeout = timeoutAddValue;
 				} else {
-					Log.d(TAG, "Test 3: Socket timeout while receiving the response. Maximum retry limit exceed. Give up.");
+					DebugLog.d(TAG, "Test 3: Socket timeout while receiving the response. Maximum retry limit exceed. Give up.");
 					di.setPortRestrictedCone();
-					Log.d(TAG, "Node is behind a port restricted NAT.");
+					DebugLog.d(TAG, "Node is behind a port restricted NAT.");
 					return;
 				}
 			}

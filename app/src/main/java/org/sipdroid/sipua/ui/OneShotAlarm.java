@@ -23,13 +23,13 @@ package org.sipdroid.sipua.ui;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.util.Log;
+import org.sipdroid.sipua.DebugLog;
 
 public class OneShotAlarm extends BroadcastReceiver {
 
     @Override
 	public void onReceive(Context context, Intent intent) {
-    	if (!Sipdroid.release) Log.i("SipUA:","alarm");
+    	if (!Sipdroid.release) DebugLog.i("SipUA:","alarm");
     	Receiver.engine(context).expire();
     }
 }
