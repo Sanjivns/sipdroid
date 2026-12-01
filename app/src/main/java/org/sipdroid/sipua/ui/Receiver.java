@@ -334,7 +334,7 @@ import org.zoolu.sip.provider.SipProvider;
 	        if (text != null) {
 		        Notification.Builder notification;
 			    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-			        mNotificationMgr.createNotificationChannel(new NotificationChannel("status", "Status", NotificationManager.IMPORTANCE_LOW));
+			        mNotificationMgr.createNotificationChannel(new NotificationChannel("status", "Status", NotificationManager.IMPORTANCE_MIN));
 			        mNotificationMgr.createNotificationChannel(new NotificationChannel("call", "Call", NotificationManager.IMPORTANCE_HIGH));
 			        mNotificationMgr.createNotificationChannel(new NotificationChannel("missed", "Missed Call", NotificationManager.IMPORTANCE_LOW));
 			        mNotificationMgr.createNotificationChannel(new NotificationChannel("message", "Voice Message", NotificationManager.IMPORTANCE_HIGH));
@@ -395,7 +395,7 @@ import org.zoolu.sip.provider.SipProvider;
 					if (base != 0) {
 						contentView.setChronometer(R.id.text1, base, text+" (%s)", true);
 					} else if (type >= REGISTER_NOTIFICATION) {
-						contentView.setTextViewText(R.id.text2, text);
+						contentView.setTextViewText(R.id.text2, type >= REGISTER_NOTIFICATION ? "" : text);
 						if (mSipdroidEngine != null)
 						contentView.setTextViewText(R.id.text1, mContext.getString(R.string.app_name));
 					else
