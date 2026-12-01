@@ -397,14 +397,9 @@ import org.zoolu.sip.provider.SipProvider;
 					} else if (type >= REGISTER_NOTIFICATION) {
 						contentView.setTextViewText(R.id.text2, text);
 						if (mSipdroidEngine != null)
-							if (type == REGISTER_NOTIFICATION_0)
-								contentView.setTextViewText(R.id.text1,
-										mSipdroidEngine.user_profiles[0].username+"@"+
-										mSipdroidEngine.user_profiles[0].realm_orig);
-							else
-								contentView.setTextViewText(R.id.text1,
-									mSipdroidEngine.user_profiles[type-REGISTER_NOTIFICATION].username+"@"+
-									mSipdroidEngine.user_profiles[type-REGISTER_NOTIFICATION].realm_orig);
+						contentView.setTextViewText(R.id.text1, mContext.getString(R.string.app_name));
+					else
+						contentView.setTextViewText(R.id.text1, text);
 	        		} else
 						contentView.setTextViewText(R.id.text1, text);
 					if (android.os.Build.VERSION.SDK_INT >= 24)

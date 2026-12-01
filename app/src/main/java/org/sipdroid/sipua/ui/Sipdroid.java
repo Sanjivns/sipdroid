@@ -45,6 +45,7 @@ import android.database.Cursor;
 import android.database.CursorWrapper;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.preference.PreferenceManager;
 import android.provider.CallLog.Calls;
 import android.view.KeyEvent;
@@ -60,6 +61,7 @@ import android.widget.AutoCompleteTextView;
 import android.widget.Button;
 import android.widget.CursorAdapter;
 import android.widget.Filterable;
+import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.AdapterView.OnItemClickListener;
@@ -84,6 +86,14 @@ public class Sipdroid extends Activity implements OnDismissListener {
 	AutoCompleteTextView sip_uri_box,sip_uri_box2;
 	Button callButton;
 	AlertDialog permd;
+	ImageView statusDot;
+	final Handler statusHandler = new Handler();
+	final Runnable statusUpdater = new Runnable() {
+		public void run() {
+			updateStatusDot();
+			statusHandler.postDelayed(this, 2000);
+		}
+	};
 	
 	@TargetApi(23)
 	@Override
@@ -281,6 +291,7 @@ public class Sipdroid extends Activity implements OnDismissListener {
 
 		requestWindowFeature(Window.FEATURE_NO_TITLE);
 		setContentView(R.layout.sipdroid);
+		statusDot = (ImageView) findViewById(R.id.status_dot);
 		sip_uri_box = (AutoCompleteTextView) findViewById(R.id.txt_callee);
 		sip_uri_box2 = (AutoCompleteTextView) findViewById(R.id.txt_callee2);
 		sip_uri_box.setOnKeyListener(new OnKeyListener() {
@@ -361,6 +372,15 @@ public class Sipdroid extends Activity implements OnDismissListener {
 			hookKey(R.id.k9, "9");
 			hookKey(R.id.kstar, "*");
 			hookKey(R.id.kpound, "#");
+			View keyDel = findViewById(R.id.kdel);
+			if (keyDel != null)
+				keyDel.setOnClickListener(new View.OnClickListener() {
+					public void onClick(View v) {
+						int len = sip_uri_box2.getText().length();
+						if (len > 0)
+							sip_uri_box2.getText().delete(len - 1, len);
+					}
+				});
 		}
 
 		final Context mContext = this;
@@ -467,6 +487,25 @@ public class Sipdroid extends Activity implements OnDismissListener {
 	public void onResume() {
 		super.onResume();
 		if (Receiver.call_state != UserAgent.UA_STATE_IDLE) Receiver.moveTop();
+		updateStatusDot();
+		statusHandler.postDelayed(statusUpdater, 2000);
+	}
+
+	@Override
+	public void onPause() {
+		super.onPause();
+		statusHandler.removeCallbacks(statusUpdater);
+	}
+
+	void updateStatusDot() {
+		if (statusDot == null) return;
+		boolean registered = false;
+		try {
+			registered = Receiver.engine(this).isRegistered();
+		} catch (Exception e) {
+			// engine not started yet
+		}
+		statusDot.setBackgroundResource(registered ? R.drawable.dot_green : R.drawable.dot_red);
 	}
 
 	@Override

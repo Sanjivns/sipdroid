@@ -23,6 +23,14 @@
             style="@style/Text.Sipdroid.Title"
             android:text="@string/app_name" />
 
+        <ImageView
+            android:id="@+id/status_dot"
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:layout_marginRight="10dp"
+            android:background="@drawable/dot_red"
+            android:contentDescription="Registration status" />
+
         <ImageButton
             android:id="@+id/settings_button"
             android:layout_width="44dp"
@@ -116,7 +124,7 @@
                 android:id="@+id/txt_callee"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 style="@style/Widget.Sipdroid.Input"
                 android:text=""
                 android:singleLine="true"
@@ -131,37 +139,87 @@
 
             <LinearLayout android:orientation="horizontal" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_gravity="center_horizontal">
-                <Button android:id="@+id/k1" style="@style/Widget.Sipdroid.Key" android:text="1" />
-                <Button android:id="@+id/k2" style="@style/Widget.Sipdroid.Key" android:text="2" />
-                <Button android:id="@+id/k3" style="@style/Widget.Sipdroid.Key" android:text="3" />
+                <LinearLayout android:id="@+id/k1" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1" android:textSize="24sp" android:textColor="@color/text_primary" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/k2" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="2" android:textSize="24sp" android:textColor="@color/text_primary" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ABC" android:textSize="9sp" android:textColor="@color/text_muted" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/k3" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="3" android:textSize="24sp" android:textColor="@color/text_primary" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="DEF" android:textSize="9sp" android:textColor="@color/text_muted" />
+                </LinearLayout>
             </LinearLayout>
             <LinearLayout android:orientation="horizontal" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_gravity="center_horizontal">
-                <Button android:id="@+id/k4" style="@style/Widget.Sipdroid.Key" android:text="4" />
-                <Button android:id="@+id/k5" style="@style/Widget.Sipdroid.Key" android:text="5" />
-                <Button android:id="@+id/k6" style="@style/Widget.Sipdroid.Key" android:text="6" />
+                <LinearLayout android:id="@+id/k4" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4" android:textSize="24sp" android:textColor="@color/text_primary" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="GHI" android:textSize="9sp" android:textColor="@color/text_muted" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/k5" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5" android:textSize="24sp" android:textColor="@color/text_primary" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="JKL" android:textSize="9sp" android:textColor="@color/text_muted" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/k6" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="6" android:textSize="24sp" android:textColor="@color/text_primary" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MNO" android:textSize="9sp" android:textColor="@color/text_muted" />
+                </LinearLayout>
             </LinearLayout>
             <LinearLayout android:orientation="horizontal" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_gravity="center_horizontal">
-                <Button android:id="@+id/k7" style="@style/Widget.Sipdroid.Key" android:text="7" />
-                <Button android:id="@+id/k8" style="@style/Widget.Sipdroid.Key" android:text="8" />
-                <Button android:id="@+id/k9" style="@style/Widget.Sipdroid.Key" android:text="9" />
+                <LinearLayout android:id="@+id/k7" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="7" android:textSize="24sp" android:textColor="@color/text_primary" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="PQRS" android:textSize="9sp" android:textColor="@color/text_muted" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/k8" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="8" android:textSize="24sp" android:textColor="@color/text_primary" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="TUV" android:textSize="9sp" android:textColor="@color/text_muted" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/k9" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="9" android:textSize="24sp" android:textColor="@color/text_primary" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="WXYZ" android:textSize="9sp" android:textColor="@color/text_muted" />
+                </LinearLayout>
             </LinearLayout>
             <LinearLayout android:orientation="horizontal" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_gravity="center_horizontal">
-                <Button android:id="@+id/kstar" style="@style/Widget.Sipdroid.Key" android:text="*" />
-                <Button android:id="@+id/k0" style="@style/Widget.Sipdroid.Key" android:text="0" />
-                <Button android:id="@+id/kpound" style="@style/Widget.Sipdroid.Key" android:text="#" />
+                <LinearLayout android:id="@+id/kstar" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="*" android:textSize="24sp" android:textColor="@color/text_primary" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/k0" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textSize="24sp" android:textColor="@color/text_primary" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+" android:textSize="9sp" android:textColor="@color/text_muted" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/kpound" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="#" android:textSize="24sp" android:textColor="@color/text_primary" />
+                </LinearLayout>
             </LinearLayout>
 
-            <Button
-                android:id="@+id/call_button"
-                android:layout_width="72dp"
-                android:layout_height="72dp"
+            <LinearLayout
+                android:orientation="horizontal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginTop="10dp"
-                style="@style/Widget.Sipdroid.CallButton"
-                android:text="&#9742;" />
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical">
+
+                <Button
+                    android:id="@+id/kdel"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginRight="16dp"
+                    android:background="@drawable/bg_key"
+                    android:text="&#9003;"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="20sp" />
+
+                <Button
+                    android:id="@+id/call_button"
+                    android:layout_width="72dp"
+                    android:layout_height="72dp"
+                    style="@style/Widget.Sipdroid.CallButton"
+                    android:text="&#9742;" />
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
 </LinearLayout>

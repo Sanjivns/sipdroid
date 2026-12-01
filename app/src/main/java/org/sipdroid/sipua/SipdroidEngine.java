@@ -137,7 +137,7 @@ public class SipdroidEngine implements RegisterAgentListener {
 				}
 				
 				try {
-					SipStack.debug_level = 0;
+					SipStack.debug_level = DebugLog.isEnabled() ? org.zoolu.tools.LogLevel.MEDIUM : 0;
 					SipStack.max_retransmission_timeout = 4000;
 					SipStack.default_transport_protocols = new String[1];
 					SipStack.default_transport_protocols[0] = PreferenceManager.getDefaultSharedPreferences(getUIContext()).getString(Settings.PREF_PROTOCOL+(i!=0?i:""),
@@ -391,6 +391,7 @@ public class SipdroidEngine implements RegisterAgentListener {
     		i++;
     	}
 		if (isRegistered(i)) {
+			DebugLog.i("Sipdroid", "registered " + i + " " + target);
 			if (Receiver.on_wlan && getKeepaliveInterval(i) > 0)
 				Receiver.alarm(getKeepaliveInterval(i), LoopAlarm.class);
 			Receiver.onText(Receiver.REGISTER_NOTIFICATION+i,getUIContext().getString(i == pref?R.string.regpref:R.string.regclick),R.drawable.sym_presence_available,0);
@@ -447,6 +448,7 @@ public class SipdroidEngine implements RegisterAgentListener {
     		Receiver.onText(Receiver.REGISTER_NOTIFICATION+i, null, 0, 0);
     	} else {
     		retry = true;
+    		DebugLog.w("Sipdroid", "registration failed " + i + ": " + result);
     		Receiver.onText(Receiver.REGISTER_NOTIFICATION+i,getUIContext().getString(R.string.regfailed)+" ("+result+")",R.drawable.sym_presence_away,0);
     	}
     	if (retry) {

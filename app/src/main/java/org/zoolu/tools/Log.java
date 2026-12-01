@@ -230,6 +230,7 @@ public class Log {
 	 */
 	public Log print(String message, int level) {
 		if (do_log && level <= verbose_level) {
+			org.sipdroid.sipua.DebugLog.i("SIP", message);
 			if (log_tag != null)
 				out_stream.print(log_tag + ": " + message);
 			else
