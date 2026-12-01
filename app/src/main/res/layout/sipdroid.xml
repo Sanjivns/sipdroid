@@ -25,13 +25,13 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:style="@style/Text.Sipdroid.Title"
+                style="@style/Text.Sipdroid.Title"
                 android:text="@string/app_name" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:style="@style/Text.Sipdroid.Subtitle"
+                style="@style/Text.Sipdroid.Subtitle"
                 android:text="@string/hint2" />
         </LinearLayout>
 
@@ -79,14 +79,14 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginBottom="10dp"
-        android:style="@style/Text.Sipdroid.SectionLabel"
+        style="@style/Text.Sipdroid.SectionLabel"
         android:text="@string/menu_call" />
 
     <org.sipdroid.sipua.ui.InstantAutoCompleteTextView
         android:id="@+id/txt_callee2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:style="@style/Widget.Sipdroid.Input"
+        style="@style/Widget.Sipdroid.Input"
         android:text=""
         android:singleLine="true"
         android:hint="@string/hint2"
@@ -98,7 +98,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:style="@style/Widget.Sipdroid.Input"
+        style="@style/Widget.Sipdroid.Input"
         android:text=""
         android:singleLine="true"
         android:hint="@string/hint"
@@ -114,6 +114,6 @@
         android:id="@+id/call_button"
         android:layout_width="match_parent"
         android:layout_height="64dp"
-        android:style="@style/Widget.Sipdroid.CallButton"
+        style="@style/Widget.Sipdroid.CallButton"
         android:text="@string/menu_call" />
 </LinearLayout>
