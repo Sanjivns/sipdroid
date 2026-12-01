@@ -3,7 +3,7 @@
 android:id="@+id/top_lvl_layout"
 android:layout_width="fill_parent"
 android:layout_height="fill_parent"
-android:background="#000000"
+android:background="@drawable/bg_screen"
 xmlns:android="http://schemas.android.com/apk/res/android"
 >
 

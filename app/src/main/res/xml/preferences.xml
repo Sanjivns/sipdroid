@@ -230,31 +230,4 @@
 				android:key="bluetooth"
 				android:title="@string/menu_bluetooth" />
 	</PreferenceScreen>
-	<PreferenceScreen android:title="@string/settings_pbxes_options">
-			<CheckBoxPreference
-				android:key="par"
-				android:title="@string/settings_par"
-				android:summary="@string/settings_par2" />
-			<CheckBoxPreference
-				android:key="improve"
-				android:title="@string/settings_improve"/>
-			<EditTextPreference
-				android:key="posurl"
-				android:title="@string/settings_posurl"
-				android:hint="https://www1.pbxes.com/name"
-				android:singleLine="true" />
-			<CheckBoxPreference
-				android:key="callback"
-				android:title="@string/settings_callback"
-				android:summary="@string/settings_callback2" />
-			<CheckBoxPreference
-				android:key="callthru"
-				android:title="@string/settings_callthru"
-				android:summary="@string/settings_callback2" />
-			<EditTextPreference
-				android:key="callthru2"
-				android:title="@string/settings_callthru2"
-				android:hint="Accessno.,PIN#"
-				android:singleLine="true" />
-	</PreferenceScreen> 
 </PreferenceScreen>

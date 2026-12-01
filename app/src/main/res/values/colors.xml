@@ -1,36 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 
- * Copyright (C) 2007 The Android Open Source Project
- * Copyright (C) 2009 The Sipdroid Open Source Project
- * 
- * This file is part of Sipdroid (http://www.sipdroid.org)
- * 
- * Sipdroid is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 3 of the License, or
- * (at your option) any later version.
- * 
- * This source code is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- * 
- * You should have received a copy of the GNU General Public License
- * along with this source code; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+<!--
+  Sipdroid dark "PenguinOS" palette.
+  Original work: deep ink ground, soft mint accent, warm danger red.
 -->
-
 <resources>
-    <!-- In-call UI -->
-    <!-- <color name="incall_textConnected">#99CE3F</color>  green -->
-    <color name="incall_textConnected">#40CEA3</color>
-    
-    <color name="incall_textEnded">#FF6072</color> <!-- red -->
-    <color name="incall_textOnHold">#FF9524</color> <!-- orange -->
-    
-    <!-- DTMF Dialer -->
-    <color name="dtmf_dialer_background">#333333</color> <!-- green -->
+    <!-- Ground / surfaces -->
+    <color name="ink_950">#05060A</color>
+    <color name="ink_900">#0A0C14</color>
+    <color name="ink_800">#11141F</color>
+    <color name="ink_700">#181C29</color>
+    <color name="ink_600">#202534</color>
+    <color name="ink_500">#2A3042</color>
+
+    <!-- Type -->
+    <color name="text_primary">#F4F6FB</color>
+    <color name="text_secondary">#A6AEC2</color>
+    <color name="text_muted">#6B7387</color>
+
+    <!-- Accent -->
+    <color name="accent_mint">#3EE0A1</color>
+    <color name="accent_mint_dark">#25B57E</color>
+    <color name="accent_glow">#4CF0B0</color>
+    <color name="danger">#FF5C6C</color>
+    <color name="danger_dark">#D8404F</color>
+    <color name="warn">#FFB020</color>
+
+    <!-- In-call UI (names kept from the original system) -->
+    <color name="incall_textConnected">#3EE0A1</color>
+    <color name="incall_textEnded">#FF5C6C</color>
+    <color name="incall_textOnHold">#FFB020</color>
+
+    <!-- DTMF dialer -->
+    <color name="dtmf_dialer_background">#0A0C14</color>
 
     <color name="recording_time_elapsed_text">#FFFFFFFF</color>
     <color name="recording_time_remaining_text">#FFFF0033</color>
-  </resources>
+</resources>

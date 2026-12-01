@@ -81,7 +81,7 @@ public class Sipdroid extends Activity implements OnDismissListener {
 
 	private static AlertDialog m_AlertDlg;
 	AutoCompleteTextView sip_uri_box,sip_uri_box2;
-	Button createButton;
+	Button callButton;
 	AlertDialog permd;
 	
 	@TargetApi(23)
@@ -261,7 +261,7 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		});
 		on(this,true);
 
-		Button contactsButton = (Button) findViewById(R.id.contacts_button);
+		View contactsButton = (View) findViewById(R.id.contacts_button);
 		contactsButton.setOnClickListener(new Button.OnClickListener() {
 			public void onClick(View v) {
 				Intent myIntent = new Intent(Intent.ACTION_DIAL);
@@ -271,14 +271,14 @@ public class Sipdroid extends Activity implements OnDismissListener {
 
 		final Context mContext = this;
 
-		Button settingsButton = (Button) findViewById(R.id.settings_button);
+		View settingsButton = (View) findViewById(R.id.settings_button);
 		settingsButton.setOnClickListener(new Button.OnClickListener() {
 			public void onClick(View v) {
 					Intent myIntent = new Intent(mContext,org.sipdroid.sipua.ui.Settings.class);
 				startActivity(myIntent);
 			}
 		});
-		Button exitButton = (Button) findViewById(R.id.exit_button);
+		View exitButton = (View) findViewById(R.id.exit_button);
 		exitButton.setOnClickListener(new Button.OnClickListener() {
 			public void onClick(View v) {
 				on(mContext,false);
@@ -290,14 +290,10 @@ public class Sipdroid extends Activity implements OnDismissListener {
 			}
 		});
 
-		final OnDismissListener listener = this;
-		
-		createButton = (Button) findViewById(R.id.create_button);
-		createButton.setOnClickListener(new Button.OnClickListener() {
+		callButton = (Button) findViewById(R.id.call_button);
+		callButton.setOnClickListener(new Button.OnClickListener() {
 			public void onClick(View v) {
-				CreateAccount createDialog = new CreateAccount(mContext);
-				createDialog.setOnDismissListener(listener);
-		        createDialog.show();
+				call_menu(sip_uri_box2.getText().length() > 0? sip_uri_box2 : sip_uri_box);
 			}
 		});
 		
@@ -384,18 +380,6 @@ public class Sipdroid extends Activity implements OnDismissListener {
 	public void onResume() {
 		super.onResume();
 		if (Receiver.call_state != UserAgent.UA_STATE_IDLE) Receiver.moveTop();
-		/*
-		String text;
-		text = Integer.parseInt(Build.VERSION.SDK) >= 5?CreateAccount.isPossible(this):null;
-		if (text != null && !text.contains("Google Voice") &&
-				(Checkin.createButton == 0 || Random.nextInt(Checkin.createButton) != 0))
-			text = null;
-		if (text != null) {
-			createButton.setVisibility(View.VISIBLE);
-			createButton.setText(text);
-		} else
-		*/
-			createButton.setVisibility(View.GONE);
 	}
 
 	@Override
