@@ -2,76 +2,69 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     android:gravity="center_horizontal"
-    android:layout_width="fill_parent"
-    android:layout_height="wrap_content">
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="32dp"
+    android:paddingLeft="20dp"
+    android:paddingRight="20dp">
 
     <!-- Foreground call -->
     <LinearLayout
         android:id="@+id/mainCallCard"
         android:orientation="vertical"
         android:gravity="center_horizontal"
-        android:layout_width="fill_parent"
-        android:layout_height="wrap_content"
-        android:minHeight="320dip">
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
 
         <TextView
             android:id="@+id/upperTitle"
-            android:paddingTop="8dip"
-            android:paddingLeft="10dip"
-            android:paddingRight="10dip"
-            android:layout_marginTop="8dip"
-            android:textColor="@color/text_secondary"
-            android:textSize="12sp"
-            android:textAllCaps="true"
-            android:singleLine="true"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content" />
-
-        <View
-            android:layout_width="fill_parent"
-            android:layout_height="1dip"
-            android:layout_weight="1" />
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="20dp"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.14"
+            android:singleLine="true"
+            android:textAllCaps="true"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
 
         <include layout="@layout/call_card_person_info" />
-
-        <View
-            android:layout_width="fill_parent"
-            android:layout_height="1dip"
-            android:layout_weight="10" />
 
         <LinearLayout
             android:id="@+id/lowerTitleViewGroup"
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:background="@drawable/bg_control_pill"
-            android:paddingLeft="18dip"
-            android:paddingRight="18dip"
-            android:paddingTop="10dip"
-            android:paddingBottom="10dip"
+            android:paddingLeft="16dp"
+            android:paddingRight="16dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_margin="8dip">
+            android:layout_marginTop="18dp">
 
             <ImageView
                 android:id="@+id/lowerTitleIcon"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginRight="10dip" />
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone"
+                android:contentDescription="@null" />
 
             <TextView
                 android:id="@+id/lowerTitle"
                 android:textColor="@color/text_secondary"
-                android:textSize="17sp"
+                android:textSize="14sp"
+                android:fontFamily="sans-serif-medium"
                 android:singleLine="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="left" />
+                android:layout_marginRight="10dp" />
 
             <Chronometer
                 android:id="@+id/elapsedTime"
                 android:textColor="@color/text_primary"
-                android:textSize="17sp"
+                android:textSize="14sp"
+                android:fontFamily="sans-serif-medium"
                 android:singleLine="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content" />
@@ -83,42 +76,34 @@
     <LinearLayout
         android:id="@+id/otherCallOngoingInfoArea"
         android:orientation="horizontal"
-        android:layout_width="fill_parent"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:background="@drawable/bg_control_pill"
-        android:paddingLeft="14dip"
-        android:paddingRight="14dip"
-        android:paddingTop="8dip"
-        android:paddingBottom="8dip"
-        android:layout_marginLeft="8dip"
-        android:layout_marginRight="8dip"
-        android:layout_marginTop="4dip">
-
-        <ImageView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="2dip"
-            android:layout_marginRight="8dip"
-            android:src="@drawable/ic_incall_ongoing" />
+        android:paddingLeft="16dp"
+        android:paddingRight="16dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:layout_marginTop="12dp"
+        android:visibility="gone">
 
         <TextView
             android:id="@+id/otherCallOngoingName"
             android:textColor="@color/text_primary"
-            android:textSize="16sp"
+            android:textSize="15sp"
+            android:fontFamily="sans-serif-medium"
             android:singleLine="true"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_height="wrap_content"
-            android:gravity="left" />
+            android:layout_height="wrap_content" />
 
         <TextView
             android:id="@+id/otherCallOngoingStatus"
             android:text="@string/ongoing"
-            android:textColor="@color/text_muted"
-            android:textSize="16sp"
+            android:textColor="@color/incall_textConnected"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-medium"
             android:singleLine="true"
-            android:layout_marginRight="2dip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
     </LinearLayout>
@@ -127,54 +112,46 @@
     <LinearLayout
         android:id="@+id/otherCallOnHoldInfoArea"
         android:orientation="horizontal"
-        android:layout_width="fill_parent"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:background="@drawable/bg_control_pill"
-        android:paddingLeft="14dip"
-        android:paddingRight="14dip"
-        android:paddingTop="8dip"
-        android:paddingBottom="8dip"
-        android:layout_marginLeft="8dip"
-        android:layout_marginRight="8dip"
-        android:layout_marginTop="4dip">
-
-        <ImageView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="2dip"
-            android:layout_marginRight="8dip"
-            android:src="@drawable/ic_incall_onhold" />
+        android:paddingLeft="16dp"
+        android:paddingRight="16dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:layout_marginTop="8dp"
+        android:visibility="gone">
 
         <TextView
             android:id="@+id/otherCallOnHoldName"
             android:textColor="@color/text_primary"
-            android:textSize="16sp"
+            android:textSize="15sp"
+            android:fontFamily="sans-serif-medium"
             android:singleLine="true"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_height="wrap_content"
-            android:gravity="left" />
+            android:layout_height="wrap_content" />
 
         <TextView
             android:id="@+id/otherCallOnHoldStatus"
             android:text="@string/onHold"
-            android:textColor="@color/text_muted"
-            android:textSize="16sp"
+            android:textColor="@color/incall_textOnHold"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-medium"
             android:singleLine="true"
-            android:layout_marginRight="2dip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/menuButtonHint"
-        android:textSize="16sp"
+        android:textSize="13sp"
         android:textColor="@color/text_muted"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
-        android:layout_marginTop="6dip"
+        android:layout_marginTop="6dp"
         android:visibility="gone"
         android:gravity="center" />
 

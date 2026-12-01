@@ -35,6 +35,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
+import android.graphics.PorterDuff;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -50,6 +51,7 @@ import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.provider.Settings;
 import org.sipdroid.sipua.DebugLog;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -58,8 +60,8 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.RelativeLayout;
-import android.widget.SlidingDrawer;
 import android.widget.TextView;
 
 public class InCallScreen extends CallScreen implements View.OnClickListener, SensorEventListener {
@@ -155,8 +157,7 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
 					mHandler.sendEmptyMessageDelayed(MSG_ANSWER_SPEAKER, 10000);
 			break;
 		case UserAgent.UA_STATE_INCALL:
-			mDialerDrawer.close();
-			mDialerDrawer.setVisibility(View.VISIBLE);
+			closeDtmfOverlay();
 			break;
 		case UserAgent.UA_STATE_IDLE:
 			if (!mHandler.hasMessages(MSG_BACK))
@@ -164,9 +165,9 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
 			break;
 		}
 		if (Receiver.call_state != UserAgent.UA_STATE_INCALL) {
-			mDialerDrawer.close();
-			mDialerDrawer.setVisibility(View.GONE);
+			closeDtmfOverlay();
 		}
+		updateInCallControlStates();
 		if (Receiver.ccCall != null) mCallCard.displayMainCallStatus(ccPhone,Receiver.ccCall);
         if (mSlidingCardManager != null) mSlidingCardManager.showPopup();
 		mHandler.sendEmptyMessage(MSG_TICK);
@@ -250,6 +251,7 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
     				mStats.setVisibility(View.VISIBLE);
     			} else
     				mStats.setVisibility(View.GONE);
+    			updateInCallControlStates();
     			break;
     		case MSG_POPUP:
     	        if (mSlidingCardManager != null) mSlidingCardManager.showPopup();
@@ -259,49 +261,143 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
     	        setScreenBacklight((float) -1);
     	        getWindow().setFlags(0, 
                         WindowManager.LayoutParams.FLAG_FULLSCREEN);
-    	        if (mDialerDrawer != null) {
-					mDialerDrawer.close();
-					mDialerDrawer.setVisibility(View.VISIBLE);
-    	        }
+    	        closeDtmfOverlay();
     		}
     	}
     };
 
 	ViewGroup mInCallPanel,mMainFrame;
-	SlidingDrawer mDialerDrawer;
+	View mDtmfOverlay;
+	View mIncomingControls, mActiveControls;
+	ImageButton mCtrlMute, mCtrlSpeaker, mCtrlHold, mCtrlDialpad;
+	boolean mMuted = false;
 	public static SlidingCardManager mSlidingCardManager;
 	TextView mStats;
 	TextView mCodec;
+
+	void openDtmfOverlay() {
+		if (mDtmfOverlay != null) {
+			mDtmfOverlay.setVisibility(View.VISIBLE);
+			mDtmfOverlay.bringToFront();
+		}
+		updateInCallControlStates();
+	}
+
+	void closeDtmfOverlay() {
+		if (mDtmfOverlay != null) {
+			mDtmfOverlay.setVisibility(View.GONE);
+		}
+		updateInCallControlStates();
+	}
+
+	boolean isDtmfOpen() {
+		return mDtmfOverlay != null && mDtmfOverlay.getVisibility() == View.VISIBLE;
+	}
+
+	void styleToggleButton(ImageButton btn, boolean active) {
+		if (btn == null) return;
+		btn.setSelected(active);
+		btn.setColorFilter(active ? 0xFF0B0E14 : 0xFFF4F6FA, PorterDuff.Mode.SRC_IN);
+	}
+
+	void updateInCallControlStates() {
+		boolean incoming = Receiver.call_state == UserAgent.UA_STATE_INCOMING_CALL;
+		if (mIncomingControls != null) {
+			mIncomingControls.setVisibility(incoming ? View.VISIBLE : View.GONE);
+		}
+		if (mActiveControls != null) {
+			mActiveControls.setVisibility(incoming ? View.GONE : View.VISIBLE);
+		}
+		if (Receiver.call_state == UserAgent.UA_STATE_IDLE) {
+			mMuted = false;
+		}
+		boolean speakerOn = RtpStreamReceiver.speakermode == AudioManager.MODE_NORMAL;
+		boolean onHold = Receiver.call_state == UserAgent.UA_STATE_HOLD;
+		styleToggleButton(mCtrlMute, mMuted);
+		styleToggleButton(mCtrlSpeaker, speakerOn);
+		styleToggleButton(mCtrlHold, onHold);
+		styleToggleButton(mCtrlDialpad, isDtmfOpen());
+	}
 	
     void wireInCallControls() {
-    	View b = findViewById(R.id.ctrl_mute);
-    	if (b != null) b.setOnClickListener(new View.OnClickListener() {
-    		public void onClick(View v) { Receiver.engine(InCallScreen.this).togglemute(); }
-    	});
-    	b = findViewById(R.id.ctrl_speaker);
-    	if (b != null) b.setOnClickListener(new View.OnClickListener() {
+    	mIncomingControls = findViewById(R.id.incall_incoming_controls);
+    	mActiveControls = findViewById(R.id.incall_controls);
+    	mCtrlMute = (ImageButton) findViewById(R.id.ctrl_mute);
+    	mCtrlSpeaker = (ImageButton) findViewById(R.id.ctrl_speaker);
+    	mCtrlHold = (ImageButton) findViewById(R.id.ctrl_hold);
+    	mCtrlDialpad = (ImageButton) findViewById(R.id.ctrl_dialpad);
+
+    	if (mCtrlMute != null) mCtrlMute.setOnClickListener(new View.OnClickListener() {
     		public void onClick(View v) {
+    			v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    			mMuted = !mMuted;
+    			Receiver.engine(InCallScreen.this).togglemute();
+    			updateInCallControlStates();
+    		}
+    	});
+    	if (mCtrlSpeaker != null) mCtrlSpeaker.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) {
+    			v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
     			Receiver.engine(InCallScreen.this).speaker(
     				RtpStreamReceiver.speakermode == AudioManager.MODE_NORMAL ? AudioManager.MODE_IN_CALL : AudioManager.MODE_NORMAL);
+    			updateInCallControlStates();
     		}
     	});
-    	b = findViewById(R.id.ctrl_hold);
-    	if (b != null) b.setOnClickListener(new View.OnClickListener() {
-    		public void onClick(View v) { Receiver.engine(InCallScreen.this).togglehold(); }
+    	if (mCtrlHold != null) mCtrlHold.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) {
+    			v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    			Receiver.engine(InCallScreen.this).togglehold();
+    			updateInCallControlStates();
+    		}
     	});
-    	b = findViewById(R.id.ctrl_end);
+    	View b = findViewById(R.id.ctrl_end);
     	if (b != null) b.setOnClickListener(new View.OnClickListener() {
     		public void onClick(View v) {
-    			Receiver.stopRingtone();
-    			Receiver.engine(InCallScreen.this).rejectcall();
+    			v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    			reject();
     		}
     	});
-    	b = findViewById(R.id.ctrl_dialpad);
+    	b = findViewById(R.id.ctrl_decline);
     	if (b != null) b.setOnClickListener(new View.OnClickListener() {
-    		public void onClick(View v) { if (mDialerDrawer != null) mDialerDrawer.animateOpen(); }
+    		public void onClick(View v) {
+    			v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    			reject();
+    		}
     	});
-    	View controls = findViewById(R.id.incall_controls);
-    	if (controls != null) controls.bringToFront();
+    	b = findViewById(R.id.ctrl_answer);
+    	if (b != null) b.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) {
+    			v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    			answer();
+    		}
+    	});
+    	if (mCtrlDialpad != null) mCtrlDialpad.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) {
+    			v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    			if (isDtmfOpen()) closeDtmfOverlay();
+    			else openDtmfOverlay();
+    		}
+    	});
+    	View dtmfClose = findViewById(R.id.dtmf_close);
+    	if (dtmfClose != null) dtmfClose.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) {
+    			closeDtmfOverlay();
+    		}
+    	});
+    	if (mDtmfOverlay != null) mDtmfOverlay.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) {
+    			closeDtmfOverlay();
+    		}
+    	});
+    	View dtmfSheet = findViewById(R.id.dtmf_dialer);
+    	if (dtmfSheet != null) dtmfSheet.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) {
+    			// Consume clicks on the sheet itself so scrim does not dismiss
+    		}
+    	});
+    	View bottomArea = findViewById(R.id.incall_bottom_area);
+    	if (bottomArea != null) bottomArea.bringToFront();
+    	updateInCallControlStates();
     }
 
     public void initInCallScreen() {
@@ -324,7 +420,7 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
 
 	    mStats = (TextView) findViewById(R.id.stats);
 	    mCodec = (TextView) findViewById(R.id.codec);
-        mDialerDrawer = (SlidingDrawer) findViewById(R.id.dialer_container);
+        mDtmfOverlay = findViewById(R.id.dtmf_overlay);
         wireInCallControls();
         mCallCard.displayOnHoldCallStatus(ccPhone,null);
         mCallCard.displayOngoingCallStatus(ccPhone,null);
@@ -382,7 +478,8 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
 
         // if the button is recognized
         if (mDisplayMap.containsKey(viewId)) {
-                    appendDigit(mDisplayMap.get(viewId));
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            appendDigit(mDisplayMap.get(viewId));
         }
     }
 
@@ -393,9 +490,8 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
     @Override
 	public void onCreate(Bundle icicle) {
 		super.onCreate(icicle);
-		
-//		if (Integer.parseInt(Build.VERSION.SDK) >= 26)
-//			requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+		requestWindowFeature(Window.FEATURE_NO_TITLE);
 		getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
 		setContentView(R.layout.incall);
 		
@@ -413,11 +509,11 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
 			Receiver.stopRingtone();
 			Receiver.ccCall.setState(Call.State.DISCONNECTED);
 			mCallCard.displayMainCallStatus(ccPhone,Receiver.ccCall);
-			mDialerDrawer.close();
-			mDialerDrawer.setVisibility(View.GONE);
+			closeDtmfOverlay();
 	        if (mSlidingCardManager != null)
 	        	mSlidingCardManager.showPopup();
 		}
+		updateInCallControlStates();
         (new Thread() {
 			public void run() {
         		Receiver.engine(mContext).rejectcall();
@@ -435,10 +531,11 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
 			Receiver.ccCall.setState(Call.State.ACTIVE);
 			Receiver.ccCall.base = SystemClock.elapsedRealtime();
 			mCallCard.displayMainCallStatus(ccPhone,Receiver.ccCall);
-			mDialerDrawer.setVisibility(View.VISIBLE);
+			closeDtmfOverlay();
 	        if (mSlidingCardManager != null)
 	        	mSlidingCardManager.showPopup();
 		}
+		updateInCallControlStates();
 	}
 	
 	@Override
@@ -465,8 +562,8 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
             return true;
 
         case KeyEvent.KEYCODE_BACK:
-        	if (mDialerDrawer.isOpened())
-        		mDialerDrawer.animateClose();
+        	if (isDtmfOpen())
+        		closeDtmfOverlay();
             return true;
 
         case KeyEvent.KEYCODE_CAMERA:
@@ -524,7 +621,7 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
 	public boolean onOptionsItemSelected(MenuItem item) {
 		switch (item.getItemId()) {
 		case DTMF_MENU_ITEM:
-			mDialerDrawer.animateOpen();
+			openDtmfOverlay();
 			return true;
 		default:
 			return super.onOptionsItemSelected(item);
@@ -589,7 +686,6 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, 
                                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
         closeOptionsMenu();
-		mDialerDrawer.close();
-		mDialerDrawer.setVisibility(View.GONE);
+		closeDtmfOverlay();
 	}
 }

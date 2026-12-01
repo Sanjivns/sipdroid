@@ -36,6 +36,7 @@
 	<uses-feature android:name="android.hardware.wifi" android:required="false"/>
 	<application android:name=".SipdroidApp" android:icon="@drawable/icon64" android:label="@string/app_name" android:theme="@style/MyHoloTheme">
         <activity android:name="org.sipdroid.sipua.ui.Sipdroid" android:label="@string/app_name" android:launchMode="singleTop"
+        	android:theme="@style/Theme.Sipdroid.NoActionBar"
         	android:exported="true" android:configChanges="orientation|keyboardHidden" android:showWhenLocked="true" android:showOnLockScreen="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -90,14 +91,16 @@
         </activity>
         <activity android:name="org.sipdroid.sipua.ui.Activity2" android:label="@string/app_name"
         	android:excludeFromRecents="true" android:taskAffinity=""/>
-        <activity android:name="org.sipdroid.sipua.ui.Settings" android:label="@string/app_name"
+        <activity android:name="org.sipdroid.sipua.ui.Settings" android:label="@string/menu_settings"
         	android:configChanges="orientation|keyboardHidden"
         	android:parentActivityName="org.sipdroid.sipua.ui.Sipdroid" />
         <activity
 	   android:name="org.sipdroid.codecs.Codecs$CodecSettings"
-	   android:label="@string/app_name" >
+	   android:label="@string/codecs"
+	   android:parentActivityName="org.sipdroid.sipua.ui.Settings" >
         </activity>
-        <activity android:name="org.sipdroid.sipua.ui.InCallScreen" android:label="@string/app_name" 
+        <activity android:name="org.sipdroid.sipua.ui.InCallScreen" android:label="@string/app_name"
+	        android:theme="@style/Theme.Sipdroid.NoActionBar"
 	        android:excludeFromRecents="true" android:taskAffinity=""
 	        android:launchMode="singleInstance" android:showWhenLocked="true" android:showOnLockScreen="true">
         </activity>

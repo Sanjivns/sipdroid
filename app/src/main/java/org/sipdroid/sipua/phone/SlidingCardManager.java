@@ -309,29 +309,8 @@ public class SlidingCardManager implements ViewTreeObserver.OnGlobalLayoutListen
      * IDs.  (A resource ID of zero means "hide the hint and arrow".)
      */
     private void setSlideHints(int upHintResId, int downHintResId) {
-        // TODO: It would probably look really cool to do a "fade in" animation
-        // when a hint becomes visible after previously being hidden, rather
-        // than having it just pop on.
-
-        // TODO: Also consider having both slide hints *always* visible,
-        // so that as you slide you first cover up one and later reveal
-        // the other.  But this is tricky: the text of the hint that
-        // "starts off hidden" will need to be pre-set to the value it
-        // should have *after* the slide is complete.
-
-        if (DBG) {
-            String upHint =
-                    (upHintResId != 0) ? mInCallScreen.getString(upHintResId) : "<empty>";
-            String downHint =
-                    (downHintResId != 0) ? mInCallScreen.getString(downHintResId) : "<empty>";
-            log("setSlideHints: UP '" + upHint + "', DOWN '" + downHint + "'");
-        }
-
-        mSlideUp.setVisibility((upHintResId != 0) ? View.VISIBLE : View.GONE);
-        if (upHintResId != 0) mSlideUpHint.setText(upHintResId);
-
-        mSlideDown.setVisibility((downHintResId != 0) ? View.VISIBLE : View.GONE);
-        if (downHintResId != 0) mSlideDownHint.setText(downHintResId);
+        if (mSlideUp != null) mSlideUp.setVisibility(View.GONE);
+        if (mSlideDown != null) mSlideDown.setVisibility(View.GONE);
     }
 
     //
@@ -343,65 +322,7 @@ public class SlidingCardManager implements ViewTreeObserver.OnGlobalLayoutListen
      * @see CallCard.dispatchTouchEvent
      */
     /* package */ void handleCallCardTouchEvent(MotionEvent ev) {
-        // if (DBG) log("handleCallCardTouchEvent(" + ev + ")...");
-
-        if (mInCallScreen == null || mInCallScreen.isFinishing()) {
-            DebugLog.i(LOG_TAG, "handleCallCardTouchEvent: InCallScreen gone; ignoring touch...");
-            return;
-        }
-
-        final int action = ev.getAction();
-
-        // All the sliding code depends on deltas, so it
-        // doesn't really matter in what coordinate space
-        // we are, as long as it's independant of our position
-        final int xAbsolute = (int) ev.getRawX();
-        final int yAbsolute = (int) ev.getRawY();
-        
-        if (isSlideInProgress()) {
-        	long now = SystemClock.elapsedRealtime();
-            if (now-mTouchDownTime > 1000 || InCallScreen.pactive ||
-            		now-InCallScreen.pactivetime < 1000)
-            	abortSlide();
-            else
-            switch (action) {
-                case MotionEvent.ACTION_DOWN:
-                    // Shouldn't happen in this state.
-                    break;
-                case MotionEvent.ACTION_MOVE:
-                    // Move the CallCard!
-                    updateWhileSliding(yAbsolute);
-                    break;
-                case MotionEvent.ACTION_UP:
-                    // See if we've slid far enough to do some action
-                    // (ie. hang up, or answer an incoming call,
-                    // depending on our current state.)
-                    stopSliding(yAbsolute);
-                    break;
-                case MotionEvent.ACTION_CANCEL:
-                    // Because we set the FLAG_IGNORE_CHEEK_PRESSES
-                    // WindowManager flag (see init()), we'll get an
-                    // ACTION_CANCEL event if a valid ACTION_DOWN is later
-                    // followed by an ACTION_MOVE that's a "fat touch".
-                    // In this case, abort the slide.
-                    if (DBG) log("handleCallCardTouchEvent: ACTION_CANCEL: " + ev);
-                    abortSlide();
-                    break;
-            }
-        } else {
-            switch (action) {
-                case MotionEvent.ACTION_DOWN:
-                    // This event is a touch DOWN on the card: start sliding!
-                    startSliding(xAbsolute, yAbsolute);
-                    break;
-                case MotionEvent.ACTION_MOVE:
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    // If we're not sliding (yet), ignore anything other than
-                    // ACTION_DOWN.
-                    break;
-            }
-        }
+        // Modern touch buttons handle answer and hangup directly.
     }
 
     long mTouchDownTime;

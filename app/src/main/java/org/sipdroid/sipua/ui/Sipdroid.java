@@ -38,16 +38,21 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.DialogInterface.OnDismissListener;
+import android.content.SharedPreferences;
 import android.content.SharedPreferences.Editor;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.database.Cursor;
 import android.database.CursorWrapper;
+import android.graphics.PorterDuff;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.preference.PreferenceManager;
 import android.provider.CallLog.Calls;
+import android.text.format.DateUtils;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -56,15 +61,18 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.View.OnKeyListener;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.AdapterView;
 import android.widget.AutoCompleteTextView;
-import android.widget.Button;
+import android.widget.BaseAdapter;
 import android.widget.CursorAdapter;
 import android.widget.Filterable;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.AdapterView.OnItemClickListener;
+import android.widget.AdapterView.OnItemLongClickListener;
 
 /////////////////////////////////////////////////////////////////////
 // this the main activity of Sipdroid
@@ -84,9 +92,17 @@ public class Sipdroid extends Activity implements OnDismissListener {
 
 	private static AlertDialog m_AlertDlg;
 	AutoCompleteTextView sip_uri_box,sip_uri_box2;
-	Button callButton;
+	View callButton;
 	AlertDialog permd;
 	ImageView statusDot;
+	View statusPill;
+	TextView statusText;
+	TextView accountSubtitle;
+	View recentsPanel, keypadPanel;
+	View recentsTabPill, keypadTabPill;
+	ImageView recentsTabIcon, keypadTabIcon;
+	TextView recentsTabLabel, keypadTabLabel;
+	ImageButton sipModeButton;
 	final Handler statusHandler = new Handler();
 	final Runnable statusUpdater = new Runnable() {
 		public void run() {
@@ -143,22 +159,41 @@ public class Sipdroid extends Activity implements OnDismissListener {
 
 	    try {
 	    	ListView recent = (ListView) findViewById(R.id.recent_list);
+	    	View recentEmpty = findViewById(R.id.recent_empty);
 	    	if (recent != null) {
-	    		Cursor recentCursor = content.query(Calls.CONTENT_URI, RECENT_PROJECTION, null, null, Calls.DATE + " DESC");
-	    		recent.setAdapter(new RecentsAdapter(this, recentCursor));
+	    		final List<RecentEntry> entries = loadRecentEntries(content);
+	    		if (recentEmpty != null) {
+	    			recentEmpty.setVisibility(entries.isEmpty() ? View.VISIBLE : View.GONE);
+	    		}
+	    		recent.setAdapter(new RecentsAdapter(this, entries, new RecentCallListener() {
+	    			public void onCall(String number) {
+	    				dialNumber(number);
+	    			}
+	    		}));
 	    		recent.setOnItemClickListener(new OnItemClickListener() {
 	    			public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-	    				Cursor c = (Cursor) parent.getItemAtPosition(position);
-	    				if (c != null) {
-	    					String number = c.getString(c.getColumnIndex(Calls.NUMBER));
-	    					sip_uri_box2.setText(number);
-	    					call_menu(sip_uri_box2);
+	    				RecentEntry entry = (RecentEntry) parent.getItemAtPosition(position);
+	    				if (entry != null) {
+	    					dialNumber(entry.number);
 	    				}
+	    			}
+	    		});
+	    		recent.setOnItemLongClickListener(new OnItemLongClickListener() {
+	    			public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
+	    				RecentEntry entry = (RecentEntry) parent.getItemAtPosition(position);
+	    				if (entry != null) {
+	    					sip_uri_box2.setText(entry.number);
+	    					sip_uri_box2.setSelection(sip_uri_box2.getText().length());
+	    					switchTab(true);
+	    					return true;
+	    				}
+	    				return false;
 	    			}
 	    		});
 	    	}
 	    } catch (Exception e) {
-	    	// no call-log permission yet; the list stays empty
+	    	View recentEmpty = findViewById(R.id.recent_empty);
+	    	if (recentEmpty != null) recentEmpty.setVisibility(View.VISIBLE);
 	    }
 	}
 	
@@ -254,35 +289,194 @@ public class Sipdroid extends Activity implements OnDismissListener {
         Calls._ID,
         Calls.NUMBER,
         Calls.CACHED_NAME,
-        Calls.DATE
+        Calls.DATE,
+        Calls.TYPE
 	};
 
-	/** Recently dialed numbers, shown on the landing screen. */
-	public static class RecentsAdapter extends CursorAdapter {
-	    public RecentsAdapter(Context context, Cursor c) {
-	        super(context, c, 0);
-	    }
+	interface RecentCallListener {
+		void onCall(String number);
+	}
 
-	    public View newView(Context context, Cursor cursor, ViewGroup parent) {
-	        return LayoutInflater.from(context).inflate(android.R.layout.simple_list_item_2, parent, false);
-	    }
+	static class RecentEntry {
+		final String number;
+		final String name;
+		final long date;
+		final int type;
+		int count;
 
-	    @Override
-	    public void bindView(View view, Context context, Cursor cursor) {
-	        String number = cursor.getString(cursor.getColumnIndex(Calls.NUMBER));
-	        String name = cursor.getString(cursor.getColumnIndex(Calls.CACHED_NAME));
-	        TextView title = (TextView) view.findViewById(android.R.id.text1);
-	        TextView subtitle = (TextView) view.findViewById(android.R.id.text2);
-	        if (name != null && name.trim().length() > 0) {
-	            title.setText(name);
-	            subtitle.setText(number);
-	        } else {
-	            title.setText(number);
-	            subtitle.setText("");
-	        }
-	        title.setTextColor(0xFFFFFFFF);
-	        subtitle.setTextColor(0x99FFFFFF);
-	    }
+		RecentEntry(String number, String name, long date, int type) {
+			this.number = number;
+			this.name = name;
+			this.date = date;
+			this.type = type;
+			this.count = 1;
+		}
+	}
+
+	private List<RecentEntry> loadRecentEntries(ContentResolver content) {
+		List<RecentEntry> entries = new ArrayList<RecentEntry>();
+		Cursor c = null;
+		try {
+			c = content.query(Calls.CONTENT_URI, RECENT_PROJECTION, null, null, Calls.DATE + " DESC");
+			if (c == null) return entries;
+			int idxNum = c.getColumnIndex(Calls.NUMBER);
+			int idxName = c.getColumnIndex(Calls.CACHED_NAME);
+			int idxDate = c.getColumnIndex(Calls.DATE);
+			int idxType = c.getColumnIndex(Calls.TYPE);
+			int scanned = 0;
+			while (c.moveToNext() && scanned < 150 && entries.size() < 60) {
+				scanned++;
+				String number = idxNum >= 0 ? c.getString(idxNum) : null;
+				if (number == null || number.trim().length() == 0) continue;
+				String name = idxName >= 0 ? c.getString(idxName) : null;
+				long date = idxDate >= 0 ? c.getLong(idxDate) : 0L;
+				int type = idxType >= 0 ? c.getInt(idxType) : Calls.OUTGOING_TYPE;
+
+				if (!entries.isEmpty()) {
+					RecentEntry prev = entries.get(entries.size() - 1);
+					if (prev.number.equals(number)) {
+						prev.count++;
+						continue;
+					}
+				}
+				entries.add(new RecentEntry(number, name, date, type));
+			}
+		} finally {
+			if (c != null) c.close();
+		}
+		return entries;
+	}
+
+	private void dialNumber(String number) {
+		if (number == null) return;
+		sip_uri_box2.setText(number);
+		call_menu(sip_uri_box2);
+	}
+
+	/** Grouped recent calls with avatars, call-type arrows, and timestamps. */
+	public static class RecentsAdapter extends BaseAdapter {
+		private static final int[] AVATAR_COLORS = new int[] {
+			0xFF28436E, 0xFF1F544C, 0xFF47336B,
+			0xFF5E3A2B, 0xFF234D66, 0xFF592D4B
+		};
+
+		private final Context context;
+		private final List<RecentEntry> items;
+		private final RecentCallListener callListener;
+
+		RecentsAdapter(Context context, List<RecentEntry> items, RecentCallListener callListener) {
+			this.context = context;
+			this.items = items;
+			this.callListener = callListener;
+		}
+
+		public int getCount() {
+			return items.size();
+		}
+
+		public Object getItem(int position) {
+			return items.get(position);
+		}
+
+		public long getItemId(int position) {
+			return position;
+		}
+
+		private static String formatTime(Context ctx, long timeMs) {
+			if (timeMs <= 0) return "";
+			long now = System.currentTimeMillis();
+			long diff = now - timeMs;
+			if (diff >= 0 && diff < DateUtils.MINUTE_IN_MILLIS) {
+				return "Just now";
+			}
+			if (DateUtils.isToday(timeMs)) {
+				return DateUtils.formatDateTime(ctx, timeMs, DateUtils.FORMAT_SHOW_TIME);
+			}
+			if (diff > 0 && diff < 2 * DateUtils.DAY_IN_MILLIS && DateUtils.isToday(timeMs + DateUtils.DAY_IN_MILLIS)) {
+				return "Yesterday";
+			}
+			return DateUtils.formatDateTime(ctx, timeMs, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH);
+		}
+
+		public View getView(int position, View convertView, ViewGroup parent) {
+			View view = convertView;
+			if (view == null) {
+				view = LayoutInflater.from(context).inflate(R.layout.item_recent_call, parent, false);
+			}
+			final RecentEntry item = items.get(position);
+			boolean hasName = item.name != null && item.name.trim().length() > 0;
+			boolean isMissed = item.type == Calls.MISSED_TYPE;
+
+			View avatarBg = view.findViewById(R.id.recent_avatar_bg);
+			TextView avatarText = (TextView) view.findViewById(R.id.recent_avatar_text);
+			ImageView avatarIcon = (ImageView) view.findViewById(R.id.recent_avatar_icon);
+			TextView title = (TextView) view.findViewById(R.id.recent_title);
+			TextView countView = (TextView) view.findViewById(R.id.recent_count);
+			ImageView typeIcon = (ImageView) view.findViewById(R.id.recent_type_icon);
+			TextView subtitle = (TextView) view.findViewById(R.id.recent_subtitle);
+			View callBtn = view.findViewById(R.id.recent_call_btn);
+
+			String hashKey = hasName ? item.name.trim() : item.number;
+			int colorIdx = Math.abs(hashKey.hashCode()) % AVATAR_COLORS.length;
+			Drawable bg = avatarBg.getBackground();
+			if (bg != null) {
+				bg = bg.mutate();
+				bg.setColorFilter(AVATAR_COLORS[colorIdx], PorterDuff.Mode.SRC_IN);
+				avatarBg.setBackground(bg);
+			}
+
+			if (hasName) {
+				char first = Character.toUpperCase(item.name.trim().charAt(0));
+				avatarText.setText(String.valueOf(first));
+				avatarText.setVisibility(View.VISIBLE);
+				avatarIcon.setVisibility(View.GONE);
+				title.setText(item.name.trim());
+			} else {
+				avatarText.setVisibility(View.GONE);
+				avatarIcon.setVisibility(View.VISIBLE);
+				title.setText(item.number);
+			}
+
+			title.setTextColor(isMissed ? 0xFFF87171 : 0xFFF4F6FA);
+
+			if (item.count > 1) {
+				countView.setText("(" + item.count + ")");
+				countView.setVisibility(View.VISIBLE);
+			} else {
+				countView.setVisibility(View.GONE);
+			}
+
+			String typeLabel;
+			if (item.type == Calls.INCOMING_TYPE) {
+				typeIcon.setImageResource(R.drawable.ic_vec_call_incoming);
+				typeIcon.setColorFilter(0xFF5B8CFF, PorterDuff.Mode.SRC_IN);
+				typeLabel = "Incoming";
+			} else if (item.type == Calls.MISSED_TYPE) {
+				typeIcon.setImageResource(R.drawable.ic_vec_call_missed);
+				typeIcon.setColorFilter(0xFFF87171, PorterDuff.Mode.SRC_IN);
+				typeLabel = "Missed";
+			} else {
+				typeIcon.setImageResource(R.drawable.ic_vec_call_outgoing);
+				typeIcon.setColorFilter(0xFF34D399, PorterDuff.Mode.SRC_IN);
+				typeLabel = "Outgoing";
+			}
+
+			String timeStr = formatTime(context, item.date);
+			String detail = hasName ? item.number : typeLabel;
+			if (timeStr.length() > 0) {
+				subtitle.setText(detail + "  \u00B7  " + timeStr);
+			} else {
+				subtitle.setText(detail);
+			}
+
+			callBtn.setOnClickListener(new View.OnClickListener() {
+				public void onClick(View v) {
+					if (callListener != null) callListener.onCall(item.number);
+				}
+			});
+
+			return view;
+		}
 	}
 
 	@Override
@@ -291,9 +485,18 @@ public class Sipdroid extends Activity implements OnDismissListener {
 
 		requestWindowFeature(Window.FEATURE_NO_TITLE);
 		setContentView(R.layout.sipdroid);
+		if (Build.VERSION.SDK_INT >= 21) {
+			getWindow().setNavigationBarColor(getResources().getColor(R.color.surface_nav));
+		}
 		statusDot = (ImageView) findViewById(R.id.status_dot);
+		statusPill = findViewById(R.id.status_pill);
+		statusText = (TextView) findViewById(R.id.status_text);
+		accountSubtitle = (TextView) findViewById(R.id.account_subtitle);
 		sip_uri_box = (AutoCompleteTextView) findViewById(R.id.txt_callee);
 		sip_uri_box2 = (AutoCompleteTextView) findViewById(R.id.txt_callee2);
+		if (Build.VERSION.SDK_INT >= 21) {
+			sip_uri_box2.setShowSoftInputOnFocus(false);
+		}
 		sip_uri_box.setOnKeyListener(new OnKeyListener() {
 		    public boolean onKey(View v, int keyCode, KeyEvent event) {
 		        if (event.getAction() == KeyEvent.ACTION_DOWN &&
@@ -328,39 +531,52 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		});
 		on(this,true);
 
-		callButton = (Button) findViewById(R.id.call_button);
-		callButton.setOnClickListener(new Button.OnClickListener() {
+		callButton = findViewById(R.id.call_button);
+		callButton.setOnClickListener(new View.OnClickListener() {
 			public void onClick(View v) {
-				call_menu(sip_uri_box2.getText().length() > 0? sip_uri_box2 : sip_uri_box);
+				v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+				if (sip_uri_box.getVisibility() == View.VISIBLE && sip_uri_box.getText().length() > 0) {
+					call_menu(sip_uri_box);
+				} else {
+					call_menu(sip_uri_box2.getText().length() > 0 ? sip_uri_box2 : sip_uri_box);
+				}
 			}
 		});
 
-		final View recentsTab = findViewById(R.id.recents_tab);
-		final View keypadTab = findViewById(R.id.keypad_tab);
-		final View recentsPanel = findViewById(R.id.recent_list);
-		final View keypadPanel = findViewById(R.id.keypad_panel);
+		View recentsTab = findViewById(R.id.recents_tab);
+		View keypadTab = findViewById(R.id.keypad_tab);
+		recentsPanel = findViewById(R.id.recents_panel);
+		keypadPanel = findViewById(R.id.keypad_panel);
+		recentsTabPill = findViewById(R.id.recents_tab_pill);
+		keypadTabPill = findViewById(R.id.keypad_tab_pill);
+		recentsTabIcon = (ImageView) findViewById(R.id.recents_tab_icon);
+		keypadTabIcon = (ImageView) findViewById(R.id.keypad_tab_icon);
+		recentsTabLabel = (TextView) findViewById(R.id.recents_tab_label);
+		keypadTabLabel = (TextView) findViewById(R.id.keypad_tab_label);
+		sipModeButton = (ImageButton) findViewById(R.id.sip_mode_button);
+
 		if (recentsTab != null && keypadTab != null && keypadPanel != null) {
 			recentsTab.setOnClickListener(new View.OnClickListener() {
 				public void onClick(View v) {
-					recentsPanel.setVisibility(View.VISIBLE);
-					keypadPanel.setVisibility(View.GONE);
-					recentsTab.setBackgroundResource(R.drawable.bg_tab_selected);
-					keypadTab.setBackgroundResource(0);
-					((TextView) recentsTab).setTextColor(0xFFFFFFFF);
-					((TextView) keypadTab).setTextColor(0xFFA99BC0);
+					switchTab(false);
 				}
 			});
 			keypadTab.setOnClickListener(new View.OnClickListener() {
 				public void onClick(View v) {
-					recentsPanel.setVisibility(View.GONE);
-					keypadPanel.setVisibility(View.VISIBLE);
-					keypadTab.setBackgroundResource(R.drawable.bg_tab_selected);
-					recentsTab.setBackgroundResource(0);
-					((TextView) keypadTab).setTextColor(0xFFFFFFFF);
-					((TextView) recentsTab).setTextColor(0xFFA99BC0);
+					switchTab(true);
 				}
 			});
 			hookKey(R.id.k0, "0");
+			View key0 = findViewById(R.id.k0);
+			if (key0 != null) {
+				key0.setOnLongClickListener(new View.OnLongClickListener() {
+					public boolean onLongClick(View v) {
+						v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+						sip_uri_box2.append("+");
+						return true;
+					}
+				});
+			}
 			hookKey(R.id.k1, "1");
 			hookKey(R.id.k2, "2");
 			hookKey(R.id.k3, "3");
@@ -373,27 +589,53 @@ public class Sipdroid extends Activity implements OnDismissListener {
 			hookKey(R.id.kstar, "*");
 			hookKey(R.id.kpound, "#");
 			View keyDel = findViewById(R.id.kdel);
-			if (keyDel != null)
+			if (keyDel != null) {
 				keyDel.setOnClickListener(new View.OnClickListener() {
 					public void onClick(View v) {
+						v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
 						int len = sip_uri_box2.getText().length();
 						if (len > 0)
 							sip_uri_box2.getText().delete(len - 1, len);
 					}
 				});
+				keyDel.setOnLongClickListener(new View.OnLongClickListener() {
+					public boolean onLongClick(View v) {
+						v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+						sip_uri_box2.setText("");
+						return true;
+					}
+				});
+			}
+			if (sipModeButton != null) {
+				sipModeButton.setOnClickListener(new View.OnClickListener() {
+					public void onClick(View v) {
+						boolean showSip = sip_uri_box.getVisibility() != View.VISIBLE;
+						sip_uri_box.setVisibility(showSip ? View.VISIBLE : View.GONE);
+						InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+						if (showSip) {
+							sipModeButton.setColorFilter(0xFF5B8CFF, PorterDuff.Mode.SRC_IN);
+							sip_uri_box.requestFocus();
+							if (imm != null) imm.showSoftInput(sip_uri_box, InputMethodManager.SHOW_IMPLICIT);
+						} else {
+							sipModeButton.setColorFilter(0xFF9AA6BC, PorterDuff.Mode.SRC_IN);
+							if (imm != null) imm.hideSoftInputFromWindow(sip_uri_box.getWindowToken(), 0);
+						}
+					}
+				});
+			}
 		}
 
 		final Context mContext = this;
 
-		View settingsButton = (View) findViewById(R.id.settings_button);
-		settingsButton.setOnClickListener(new Button.OnClickListener() {
+		View settingsButton = findViewById(R.id.settings_button);
+		settingsButton.setOnClickListener(new View.OnClickListener() {
 			public void onClick(View v) {
-					Intent myIntent = new Intent(mContext,org.sipdroid.sipua.ui.Settings.class);
+				Intent myIntent = new Intent(mContext,org.sipdroid.sipua.ui.Settings.class);
 				startActivity(myIntent);
 			}
 		});
-		View exitButton = (View) findViewById(R.id.exit_button);
-		exitButton.setOnClickListener(new Button.OnClickListener() {
+		View exitButton = findViewById(R.id.exit_button);
+		exitButton.setOnClickListener(new View.OnClickListener() {
 			public void onClick(View v) {
 				on(mContext,false);
 				Receiver.engine(mContext).halt();
@@ -497,6 +739,29 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		statusHandler.removeCallbacks(statusUpdater);
 	}
 
+	private void switchTab(boolean showKeypad) {
+		if (recentsPanel == null || keypadPanel == null) return;
+		recentsPanel.setVisibility(showKeypad ? View.GONE : View.VISIBLE);
+		keypadPanel.setVisibility(showKeypad ? View.VISIBLE : View.GONE);
+		if (recentsTabPill != null) {
+			recentsTabPill.setBackgroundResource(showKeypad ? 0 : R.drawable.bg_tab_selected);
+		}
+		if (keypadTabPill != null) {
+			keypadTabPill.setBackgroundResource(showKeypad ? R.drawable.bg_tab_selected : 0);
+		}
+		int activeIcon = 0xFF5B8CFF;
+		int muted = 0xFF667289;
+		int activeLabel = 0xFFF4F6FA;
+		if (recentsTabIcon != null) recentsTabIcon.setColorFilter(showKeypad ? muted : activeIcon, PorterDuff.Mode.SRC_IN);
+		if (keypadTabIcon != null) keypadTabIcon.setColorFilter(showKeypad ? activeIcon : muted, PorterDuff.Mode.SRC_IN);
+		if (recentsTabLabel != null) recentsTabLabel.setTextColor(showKeypad ? muted : activeLabel);
+		if (keypadTabLabel != null) keypadTabLabel.setTextColor(showKeypad ? activeLabel : muted);
+		if (!showKeypad && sip_uri_box != null) {
+			InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+			if (imm != null) imm.hideSoftInputFromWindow(sip_uri_box.getWindowToken(), 0);
+		}
+	}
+
 	void updateStatusDot() {
 		if (statusDot == null) return;
 		boolean registered = false;
@@ -506,6 +771,24 @@ public class Sipdroid extends Activity implements OnDismissListener {
 			// engine not started yet
 		}
 		statusDot.setBackgroundResource(registered ? R.drawable.dot_green : R.drawable.dot_red);
+		if (statusPill != null) {
+			statusPill.setBackgroundResource(registered ? R.drawable.bg_status_online : R.drawable.bg_status_offline);
+		}
+		if (statusText != null) {
+			statusText.setText(registered ? "Online" : "Offline");
+			statusText.setTextColor(registered ? 0xFF34D399 : 0xFFF87171);
+		}
+		if (accountSubtitle != null) {
+			SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
+			String user = sp.getString(Settings.PREF_USERNAME, "");
+			String server = sp.getString(Settings.PREF_SERVER, "");
+			if (user != null && user.length() > 0 && server != null && server.length() > 0) {
+				accountSubtitle.setText(user + "@" + server);
+				accountSubtitle.setVisibility(View.VISIBLE);
+			} else {
+				accountSubtitle.setVisibility(View.GONE);
+			}
+		}
 	}
 
 	@Override
@@ -527,6 +810,7 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		if (v != null) {
 			v.setOnClickListener(new View.OnClickListener() {
 				public void onClick(View view) {
+					view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
 					sip_uri_box2.append(value);
 				}
 			});

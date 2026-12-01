@@ -1,50 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Palette derived from the PenguinOS dialer (in-call night gradient + glass
-  fills). Penguin dialer UI by jendermine and Saikiran, Apache-2.0.
--->
 <resources>
-    <!-- PenguinOS in-call gradient (night) -->
-    <color name="incall_gradient_top">#3A2E57</color>
-    <color name="incall_gradient_middle">#5E3F57</color>
-    <color name="incall_gradient_bottom">#8C5A2E</color>
+    <!-- Core dark obsidian surfaces -->
+    <color name="bg_canvas">#0B0E14</color>
+    <color name="surface_nav">#10141D</color>
+    <color name="surface_card">#141924</color>
+    <color name="surface_elevated">#1B2230</color>
+    <color name="key_surface">#171D29</color>
+    <color name="key_surface_pressed">#263044</color>
 
-    <!-- Glass surfaces -->
-    <color name="glass_fill">#33FFFFFF</color>
-    <color name="glass_fill_pressed">#66FFFFFF</color>
-    <color name="glass_stroke">#40FFFFFF</color>
-    <color name="keypad_fill">#33FFFFFF</color>
-    <color name="keypad_fill_pressed">#80FFFFFF</color>
+    <!-- Hairline strokes & dividers -->
+    <color name="stroke_subtle">#1EFFFFFF</color>
+    <color name="stroke_faint">#12FFFFFF</color>
+    <color name="divider_line">#14FFFFFF</color>
 
-    <!-- Ground (kept names, remapped to the Penguin night world) -->
-    <color name="ink_950">#1B1430</color>
-    <color name="ink_900">#241B3D</color>
-    <color name="ink_800">#3A2E57</color>
-    <color name="ink_700">#5E3F57</color>
-    <color name="ink_600">#6E4A47</color>
-    <color name="ink_500">#8C5A2E</color>
+    <!-- Typography -->
+    <color name="text_primary">#F4F6FA</color>
+    <color name="text_secondary">#9AA6BC</color>
+    <color name="text_muted">#667289</color>
 
-    <!-- Type -->
-    <color name="text_primary">#FFFFFF</color>
-    <color name="text_secondary">#D9CCE8</color>
-    <color name="text_muted">#A99BC0</color>
+    <!-- Accents -->
+    <color name="accent_call">#22C55E</color>
+    <color name="accent_call_dark">#16A34A</color>
+    <color name="accent_call_soft">#1E22C55E</color>
+    <color name="accent_blue">#5B8CFF</color>
+    <color name="accent_blue_soft">#225B8CFF</color>
+    <color name="danger">#EF4444</color>
+    <color name="danger_dark">#DC2626</color>
+    <color name="danger_soft">#1EEF4444</color>
+    <color name="warn">#F59E0B</color>
 
-    <!-- Accent -->
-    <color name="accent_mint">#7BE0A8</color>
-    <color name="accent_mint_dark">#3FB37A</color>
-    <color name="accent_glow">#9BF0C0</color>
-    <color name="danger">#FF6B7A</color>
-    <color name="danger_dark">#C0392B</color>
-    <color name="warn">#F0B673</color>
-
-    <!-- In-call UI (names kept from the original system) -->
-    <color name="incall_textConnected">#7BE0A8</color>
-    <color name="incall_textEnded">#FF6B7A</color>
-    <color name="incall_textOnHold">#F0B673</color>
+    <!-- In-call UI status colors -->
+    <color name="incall_textConnected">#34D399</color>
+    <color name="incall_textEnded">#F87171</color>
+    <color name="incall_textOnHold">#FBBF24</color>
 
     <!-- DTMF dialer -->
-    <color name="dtmf_dialer_background">#331B1430</color>
+    <color name="dtmf_dialer_background">#F20E131D</color>
 
+    <!-- Legacy / video recording -->
     <color name="recording_time_elapsed_text">#FFFFFFFF</color>
-    <color name="recording_time_remaining_text">#FFFF0033</color>
+    <color name="recording_time_remaining_text">#FFFF4D4F</color>
 </resources>

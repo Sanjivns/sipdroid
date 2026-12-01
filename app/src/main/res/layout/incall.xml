@@ -1,195 +1,285 @@
 <?xml version="1.0" encoding="utf-8"?>
-<AbsoluteLayout
-android:id="@+id/top_lvl_layout"
-android:layout_width="fill_parent"
-android:layout_height="fill_parent"
-android:background="@drawable/bg_screen"
-xmlns:android="http://schemas.android.com/apk/res/android"
->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/top_lvl_layout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_incall_screen">
 
-   <FrameLayout android:id="@+id/mainFrame"
-        android:layout_width="fill_parent"
-        android:layout_height="fill_parent"
-        android:layout_weight="1"
-        android:paddingTop="10dip"
-        android:paddingLeft="6dip"
-        android:paddingRight="6dip"
-        >
+    <FrameLayout
+        android:id="@+id/mainFrame"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
 
-        <!-- (1) inCallPanel: the main set of in-call UI elements -->
-        <RelativeLayout android:id="@+id/inCallPanel"
-                        android:layout_width="fill_parent"
-                        android:layout_height="fill_parent"
-                        >
+        <RelativeLayout
+            android:id="@+id/inCallPanel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
 
-            <!-- Slide hints: if the "sliding card" feature is enabled,
-                 one or the other of these is visible at any given moment
-                 (see updateCardSlideHints()). -->
-
-            <!-- Slide hint and arrow *above* the main body of the card,
-                 shown when the card is in the *bottom* position. -->
-            <!-- This hint's position onscreen is static: the Y value is set
-                 so that the hint will be visible just above the top edge of
-                 the CallCard when the CallCard is in the "bottom" position.
-                 The resources here describe the portrait mode layout; see
-                 InCallScreen.ConfigurationHelper.applyConfigurationToLayout()
-                 for the differences in landscape mode. -->
-            <LinearLayout android:id="@+id/slideUp"
-                          android:orientation="vertical"
-                          android:layout_width="fill_parent"
-                          android:layout_height="wrap_content"
-                          android:layout_alignParentBottom="true"
-                          android:background="@null"
-                          android:visibility="gone"
-                          >
-                <TextView android:id="@+id/slideUpHint"
-                          android:layout_gravity="center_horizontal"
-                          android:gravity="center_horizontal"
-                          android:textAppearance="?android:attr/textAppearanceMedium"
-                          android:textColor="?android:attr/textColorSecondary"
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          />
-                <ImageView
+            <!-- Hidden compatibility stubs for SlidingCardManager -->
+            <LinearLayout
+                android:id="@+id/slideUp"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone">
+                <TextView
+                    android:id="@+id/slideUpHint"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:src="@android:drawable/arrow_up_float"
-                    />
+                    android:layout_height="wrap_content" />
             </LinearLayout>
 
-            <!-- Slide hint and arrow *below* the main body of the card,
-                 shown when the card is in the *top* position. -->
-            <!-- This hint's position onscreen is static: the Y value is set
-                 so that the hint will be visible just below the bottom edge of
-                 the CallCard when the CallCard is in the "top" position.
-                 The resources here describe the portrait mode layout; see
-                 InCallScreen.ConfigurationHelper.applyConfigurationToLayout()
-                 for the differences in landscape mode. -->
-            <LinearLayout android:id="@+id/slideDown"
-                          android:orientation="vertical"
-                          android:layout_width="fill_parent"
-                          android:layout_height="wrap_content"
-                          android:layout_alignParentTop="true"
-                           android:background="@null"
-                          android:visibility="gone"
-                          >
-                <ImageView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:src="@android:drawable/arrow_down_float"
-                    />
+            <LinearLayout
+                android:id="@+id/slideDown"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone">
                 <TextView
                     android:id="@+id/slideDownHint"
-                    android:layout_gravity="center_horizontal"
-                    android:gravity="center_horizontal"
-                    android:textAppearance="?android:attr/textAppearanceMedium"
-                    android:textColor="?android:attr/textColorSecondary"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    />                
-                <TextView
-                    android:id="@+id/stats"
-                    android:layout_gravity="center_horizontal"
-                    android:gravity="center_horizontal"
-                    android:textAppearance="?android:attr/textAppearanceMedium"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    />
-               <TextView
-                    android:id="@+id/codec"
-                    android:layout_gravity="center_horizontal"
-                    android:gravity="center_horizontal"
-                    android:textAppearance="?android:attr/textAppearanceMedium"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    />
+                    android:layout_height="wrap_content" />
             </LinearLayout>
 
-        <LinearLayout
-                android:id="@+id/incall_controls"
+            <!-- Bottom area: RTP codec/stats + controls dock -->
+            <LinearLayout
+                android:id="@+id/incall_bottom_area"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_alignParentBottom="true"
-                android:layout_centerHorizontal="true"
-                android:layout_marginBottom="28dp"
-                android:orientation="horizontal"
-                android:gravity="center">
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
 
-                <ImageButton android:id="@+id/ctrl_mute"
-                    android:layout_width="54dp" android:layout_height="54dp"
-                    android:layout_margin="7dp"
-                    android:background="@drawable/bg_icon_button"
-                    android:padding="14dp" android:scaleType="fitCenter"
-                    android:src="@drawable/mute"
-                    android:contentDescription="@string/menu_mute" />
+                <TextView
+                    android:id="@+id/codec"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center_horizontal"
+                    android:textColor="@color/text_muted"
+                    android:textSize="11sp" />
 
-                <ImageButton android:id="@+id/ctrl_speaker"
-                    android:layout_width="54dp" android:layout_height="54dp"
-                    android:layout_margin="7dp"
-                    android:background="@drawable/bg_icon_button"
-                    android:padding="14dp" android:scaleType="fitCenter"
-                    android:src="@drawable/sym_call_speakerphone_off"
-                    android:contentDescription="@string/menu_speaker" />
+                <TextView
+                    android:id="@+id/stats"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="14dp"
+                    android:gravity="center_horizontal"
+                    android:textColor="@color/text_muted"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
 
-                <ImageButton android:id="@+id/ctrl_hold"
-                    android:layout_width="54dp" android:layout_height="54dp"
-                    android:layout_margin="7dp"
-                    android:background="@drawable/bg_icon_button"
-                    android:padding="14dp" android:scaleType="fitCenter"
-                    android:src="@drawable/sym_call_hold_off"
-                    android:contentDescription="@string/menu_hold" />
+                <!-- Incoming Call Controls: Decline / Answer -->
+                <LinearLayout
+                    android:id="@+id/incall_incoming_controls"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingBottom="40dp"
+                    android:paddingTop="8dp"
+                    android:visibility="gone">
 
-                <ImageButton android:id="@+id/ctrl_end"
-                    android:layout_width="64dp" android:layout_height="64dp"
-                    android:layout_margin="7dp"
-                    android:background="@drawable/bg_end_button"
-                    android:padding="18dp" android:scaleType="fitCenter"
-                    android:src="@drawable/ic_incall_end"
-                    android:contentDescription="@string/menu_endCall" />
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
 
-                <ImageButton android:id="@+id/ctrl_dialpad"
-                    android:layout_width="54dp" android:layout_height="54dp"
-                    android:layout_margin="7dp"
-                    android:background="@drawable/bg_icon_button"
-                    android:padding="14dp" android:scaleType="fitCenter"
-                    android:src="@drawable/ic_menu_dial_pad"
-                    android:contentDescription="@string/menu_dtmf" />
+                        <ImageButton
+                            android:id="@+id/ctrl_decline"
+                            android:layout_width="68dp"
+                            android:layout_height="68dp"
+                            android:background="@drawable/bg_end_button"
+                            android:contentDescription="@string/menu_endCall"
+                            android:elevation="6dp"
+                            android:padding="19dp"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_vec_call_end"
+                            android:tint="#FFFFFF" />
+
+                        <TextView
+                            style="@style/Widget.Sipdroid.InCallActionLabel"
+                            android:text="Decline" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="88dp"
+                        android:layout_height="1dp" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
+
+                        <ImageButton
+                            android:id="@+id/ctrl_answer"
+                            android:layout_width="68dp"
+                            android:layout_height="68dp"
+                            android:background="@drawable/bg_call_button"
+                            android:contentDescription="@string/menu_answer"
+                            android:elevation="6dp"
+                            android:padding="19dp"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_vec_phone"
+                            android:tint="#FFFFFF" />
+
+                        <TextView
+                            style="@style/Widget.Sipdroid.InCallActionLabel"
+                            android:text="@string/menu_answer" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Active / Dialing / Hold Controls Dock -->
+                <LinearLayout
+                    android:id="@+id/incall_controls"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="16dp"
+                    android:layout_marginRight="16dp"
+                    android:layout_marginBottom="24dp"
+                    android:background="@drawable/bg_incall_dock"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingLeft="12dp"
+                    android:paddingRight="12dp"
+                    android:paddingTop="20dp"
+                    android:paddingBottom="22dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical">
+
+                            <ImageButton
+                                android:id="@+id/ctrl_mute"
+                                android:layout_width="56dp"
+                                android:layout_height="56dp"
+                                android:background="@drawable/bg_incall_action"
+                                android:contentDescription="@string/menu_mute"
+                                android:padding="15dp"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/ic_vec_mic_off"
+                                android:tint="@color/text_primary" />
+
+                            <TextView
+                                style="@style/Widget.Sipdroid.InCallActionLabel"
+                                android:text="@string/menu_mute" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical">
+
+                            <ImageButton
+                                android:id="@+id/ctrl_dialpad"
+                                android:layout_width="56dp"
+                                android:layout_height="56dp"
+                                android:background="@drawable/bg_incall_action"
+                                android:contentDescription="@string/keypad"
+                                android:padding="15dp"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/ic_vec_keypad"
+                                android:tint="@color/text_primary" />
+
+                            <TextView
+                                style="@style/Widget.Sipdroid.InCallActionLabel"
+                                android:text="@string/keypad" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical">
+
+                            <ImageButton
+                                android:id="@+id/ctrl_speaker"
+                                android:layout_width="56dp"
+                                android:layout_height="56dp"
+                                android:background="@drawable/bg_incall_action"
+                                android:contentDescription="@string/menu_speaker"
+                                android:padding="15dp"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/ic_vec_speaker"
+                                android:tint="@color/text_primary" />
+
+                            <TextView
+                                style="@style/Widget.Sipdroid.InCallActionLabel"
+                                android:text="@string/menu_speaker" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical">
+
+                            <ImageButton
+                                android:id="@+id/ctrl_hold"
+                                android:layout_width="56dp"
+                                android:layout_height="56dp"
+                                android:background="@drawable/bg_incall_action"
+                                android:contentDescription="@string/menu_hold"
+                                android:padding="15dp"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/ic_vec_pause"
+                                android:tint="@color/text_primary" />
+
+                            <TextView
+                                style="@style/Widget.Sipdroid.InCallActionLabel"
+                                android:text="@string/menu_hold" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <ImageButton
+                        android:id="@+id/ctrl_end"
+                        android:layout_width="68dp"
+                        android:layout_height="68dp"
+                        android:layout_marginTop="22dp"
+                        android:background="@drawable/bg_end_button"
+                        android:contentDescription="@string/menu_endCall"
+                        android:elevation="6dp"
+                        android:padding="19dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_vec_call_end"
+                        android:tint="#FFFFFF" />
+                </LinearLayout>
+
             </LinearLayout>
 
-        </RelativeLayout>  <!-- End of inCallPanel -->
+        </RelativeLayout>
 
-    </FrameLayout>  <!-- End of mainFrame -->
-    
-    <!-- The sliding drawer control containing the DTMF dialer.  This has been
-         moved so that it is a sibling of mainFrame, instead of being a child.
-         Doing so allows us to expand to the full width of the screen, instead
-         of being confined to the mainFrame's layout -->
-    <SlidingDrawer
-        android:id="@+id/dialer_container"
-        android:layout_width="fill_parent"
-        android:layout_height="fill_parent"
+    </FrameLayout>
 
-        android:topOffset="5px"
-        android:bottomOffset="7px"
-        android:handle="@+id/dialer_tab"
-        android:content="@+id/dtmf_dialer"
-		android:allowSingleTap="false">
-		
-       <ImageButton
-           android:id="@id/dialer_tab"
-           android:layout_width="fill_parent"
-           android:layout_height="wrap_content"
-           android:src="@drawable/ic_dialpad_tray"
-           android:background="@drawable/tray_handle_normal"/>
+    <!-- Sleek bottom-sheet DTMF Keypad Overlay -->
+    <FrameLayout
+        android:id="@+id/dtmf_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#8806080D"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
 
         <include
+            android:id="@+id/dtmf_dialer"
             layout="@layout/dtmf_twelve_key_dialer"
-            android:id="@id/dtmf_dialer"/>
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom" />
+    </FrameLayout>
 
-    </SlidingDrawer>
-
-</AbsoluteLayout>
+</FrameLayout>

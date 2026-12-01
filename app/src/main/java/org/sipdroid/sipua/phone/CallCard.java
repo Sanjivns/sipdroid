@@ -105,7 +105,7 @@ public class CallCard extends FrameLayout
     static final float TITLE_TEXT_SIZE_LANDSCAPE = 22F;  // scaled pixels
 
     public void update(int x,int y,int w,int h) {
-    	setPadding(0, y, 0, 0);
+    	setPadding(0, 0, 0, 0);
     }
     
     public CallCard(Context context, AttributeSet attrs) {
@@ -436,7 +436,7 @@ public class CallCard extends FrameLayout
         if (state == Call.State.ACTIVE) {
             // Use the "lower title" (in green).
             mLowerTitleViewGroup.setVisibility(View.VISIBLE);
-            mLowerTitleIcon.setImageResource(R.drawable.ic_incall_ongoing);
+            mLowerTitleIcon.setVisibility(View.GONE);
             mLowerTitle.setText(cardTitle);
             mLowerTitle.setTextColor(mTextColorConnected);
             mElapsedTime.setTextColor(mTextColorConnected);
@@ -445,15 +445,8 @@ public class CallCard extends FrameLayout
             mElapsedTime.setVisibility(View.VISIBLE);
             mUpperTitle.setText("");
         } else if (state == Call.State.DISCONNECTED) {
-            // Use the "lower title" (in red).
-            // TODO: We may not *always* want to use the lower title for
-            // the DISCONNECTED state.  "Error" states like BUSY or
-            // CONGESTION (see getCallFailedString()) should probably go
-            // in the upper title, for example.  In fact, the lower title
-            // should probably be used *only* for the normal "Call ended"
-            // case.
             mLowerTitleViewGroup.setVisibility(View.VISIBLE);
-            mLowerTitleIcon.setImageResource(R.drawable.ic_incall_end);
+            mLowerTitleIcon.setVisibility(View.GONE);
             mLowerTitle.setText(cardTitle);
             mLowerTitle.setTextColor(mTextColorEnded);
             mElapsedTime.setTextColor(mTextColorEnded);
@@ -786,7 +779,7 @@ public class CallCard extends FrameLayout
                     Connection.DisconnectCause cause = c.getDisconnectCause();
                     if ((cause == Connection.DisconnectCause.BUSY)
                         || (cause == Connection.DisconnectCause.CONGESTION)) {
-                        photoImageResource = R.drawable.picture_busy;
+                        photoImageResource = R.drawable.ic_vec_person;
                     }
                 } else if (DBG) {
                     log("updatePhotoForCallState: connection is null, ignoring.");
@@ -797,7 +790,7 @@ public class CallCard extends FrameLayout
 
             case DIALING:
             case ALERTING:
-                photoImageResource = R.drawable.picture_dialing;
+                photoImageResource = R.drawable.ic_vec_person;
                 break;
 
             default:
@@ -881,7 +874,7 @@ public class CallCard extends FrameLayout
             if (ci.cachedPhoto != null) {
                 showImage(view, ci.cachedPhoto);
             } else {
-                showImage(view, R.drawable.picture_unknown);
+                showImage(view, R.drawable.ic_vec_person);
             }
             return true;
         }
@@ -890,12 +883,17 @@ public class CallCard extends FrameLayout
 
     /** Helper function to display the resource in the imageview AND ensure its visibility.*/
     private static final void showImage(ImageView view, int resource) {
+        int pad = (int) (28 * view.getResources().getDisplayMetrics().density);
+        view.setPadding(pad, pad, pad, pad);
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
         view.setImageResource(resource);
         view.setVisibility(View.VISIBLE);
     }
 
     /** Helper function to display the drawable in the imageview AND ensure its visibility.*/
     private static final void showImage(ImageView view, Drawable drawable) {
+        view.setPadding(0, 0, 0, 0);
+        view.setScaleType(ImageView.ScaleType.CENTER_CROP);
         view.setImageDrawable(drawable);
         view.setVisibility(View.VISIBLE);
     }
@@ -905,7 +903,7 @@ public class CallCard extends FrameLayout
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (mSlidingCardManager != null) mSlidingCardManager.handleCallCardTouchEvent(ev);
-        return true;
+        return super.dispatchTouchEvent(ev);
     }
     
     public void setSlidingCardManager(SlidingCardManager slidingCardManager) {
@@ -913,24 +911,24 @@ public class CallCard extends FrameLayout
     }
 
     /**
-     * Sets the background drawable of the main call card.
+     * Keeps the main call card clean/transparent over the dark call canvas.
      */
     private void setMainCallCardBackgroundResource(int resid) {
-        mMainCallCard.setBackgroundResource(resid);
+        mMainCallCard.setBackgroundResource(0);
     }
 
     /**
      * Sets the background drawable of the "ongoing call" info area.
      */
     private void setOngoingInfoAreaBackgroundResource(int resid) {
-        mOtherCallOngoingInfoArea.setBackgroundResource(resid);
+        mOtherCallOngoingInfoArea.setBackgroundResource(R.drawable.bg_control_pill);
     }
 
     /**
      * Sets the background drawable of the "call on hold" info area.
      */
     private void setOnHoldInfoAreaBackgroundResource(int resid) {
-        mOtherCallOnHoldInfoArea.setBackgroundResource(resid);
+        mOtherCallOnHoldInfoArea.setBackgroundResource(R.drawable.bg_control_pill);
     }
 
     /**

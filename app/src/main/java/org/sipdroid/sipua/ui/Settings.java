@@ -38,6 +38,7 @@ import android.content.DialogInterface.OnClickListener;
 import android.content.SharedPreferences.Editor;
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener;
 import android.content.pm.PackageManager;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.preference.CheckBoxPreference;
@@ -50,6 +51,7 @@ import android.text.InputType;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.widget.EditText;
+import android.widget.ListView;
 import android.widget.Toast;
 
 public class Settings extends PreferenceActivity implements OnSharedPreferenceChangeListener, OnClickListener {
@@ -264,8 +266,18 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
     	if (Receiver.mContext == null) Receiver.mContext = this;
 		addPreferencesFromResource(R.xml.preferences);
 		setDefaultValues();
-		if (getActionBar() != null)
+		if (getActionBar() != null) {
 			getActionBar().setDisplayHomeAsUpEnabled(true);
+			getActionBar().setDisplayShowHomeEnabled(false);
+		}
+		ListView lv = getListView();
+		if (lv != null) {
+			lv.setDivider(new ColorDrawable(0x14FFFFFF));
+			lv.setDividerHeight(1);
+			int pad = (int) (4 * getResources().getDisplayMetrics().density);
+			lv.setPadding(pad, pad, pad, pad);
+			lv.setClipToPadding(false);
+		}
 		Preference dbgShare = getPreferenceScreen().findPreference("debug_share");
 		if (dbgShare != null)
 			dbgShare.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {

@@ -310,11 +310,28 @@ public class Codecs {
 			super.onCreate(savedInstanceState);
 
 			addPreferencesFromResource(R.xml.codec_settings);
+			if (getActionBar() != null) {
+				getActionBar().setDisplayHomeAsUpEnabled(true);
+				getActionBar().setDisplayShowHomeEnabled(false);
+			}
+			if (getListView() != null) {
+				getListView().setDivider(new android.graphics.drawable.ColorDrawable(0x14FFFFFF));
+				getListView().setDividerHeight(1);
+			}
 
 			// for long-press gesture on a profile preference
 			registerForContextMenu(getListView());
 
 			addPreferences(getPreferenceScreen());
+		}
+
+		@Override
+		public boolean onOptionsItemSelected(MenuItem item) {
+			if (item.getItemId() == android.R.id.home) {
+				finish();
+				return true;
+			}
+			return super.onOptionsItemSelected(item);
 		}
 
 		@Override

@@ -1,54 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
 <org.sipdroid.sipua.phone.ButtonGridLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/dialpad"
-    android:paddingLeft="10px"
-    android:paddingRight="10px"
-    android:layout_width="fill_parent"
+    android:paddingLeft="24dp"
+    android:paddingRight="24dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
-    <LinearLayout android:id="@+id/one" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:id="@+id/one" style="@style/Widget.Sipdroid.Key" android:orientation="vertical">
         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="1" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/two" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:id="@+id/two" style="@style/Widget.Sipdroid.Key" android:orientation="vertical">
         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="2" />
         <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="ABC" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/three" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:id="@+id/three" style="@style/Widget.Sipdroid.Key" android:orientation="vertical">
         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="3" />
         <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="DEF" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/four" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:id="@+id/four" style="@style/Widget.Sipdroid.Key" android:orientation="vertical">
         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="4" />
         <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="GHI" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/five" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:id="@+id/five" style="@style/Widget.Sipdroid.Key" android:orientation="vertical">
         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="5" />
         <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="JKL" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/six" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:id="@+id/six" style="@style/Widget.Sipdroid.Key" android:orientation="vertical">
         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="6" />
         <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="MNO" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/seven" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:id="@+id/seven" style="@style/Widget.Sipdroid.Key" android:orientation="vertical">
         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="7" />
         <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="PQRS" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/eight" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:id="@+id/eight" style="@style/Widget.Sipdroid.Key" android:orientation="vertical">
         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="8" />
         <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="TUV" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/nine" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:id="@+id/nine" style="@style/Widget.Sipdroid.Key" android:orientation="vertical">
         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="9" />
         <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="WXYZ" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/star" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:id="@+id/star" style="@style/Widget.Sipdroid.Key" android:orientation="vertical">
         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="*" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/zero" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:id="@+id/zero" style="@style/Widget.Sipdroid.Key" android:orientation="vertical">
         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="0" />
         <TextView style="@style/Widget.Sipdroid.KeyLetters" android:text="+" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/pound" style="@style/Widget.Sipdroid.Key" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:id="@+id/pound" style="@style/Widget.Sipdroid.Key" android:orientation="vertical">
         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="#" />
     </LinearLayout>
 

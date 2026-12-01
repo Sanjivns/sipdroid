@@ -45,26 +45,33 @@ public class ButtonGridLayout extends ViewGroup {
     
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        int y = mPaddingTop;
+        final int padLeft = getPaddingLeft();
+        final int padTop = getPaddingTop();
+        final int padRight = getPaddingRight();
+        final int padBottom = getPaddingBottom();
+        final int count = getChildCount();
+        if (count == 0) return;
+
         final int rows = getRows();
         final View child0 = getChildAt(0);
-        final int yInc = (getHeight() - mPaddingTop - mPaddingBottom) / rows;
-        final int xInc = (getWidth() - mPaddingLeft - mPaddingRight) / mColumns;
+        final int yInc = (getHeight() - padTop - padBottom) / rows;
+        final int xInc = (getWidth() - padLeft - padRight) / mColumns;
         final int childWidth = child0.getMeasuredWidth();
         final int childHeight = child0.getMeasuredHeight();
         final int xOffset = (xInc - childWidth) / 2;
         final int yOffset = (yInc - childHeight) / 2;
-        
+
+        int y = padTop;
         for (int row = 0; row < rows; row++) {
-            int x = mPaddingLeft;
+            int x = padLeft;
             for (int col = 0; col < mColumns; col++) {
                 int cell = row * mColumns + col;
-                if (cell >= getChildCount()) {
+                if (cell >= count) {
                     break;
                 }
                 View child = getChildAt(cell);
-                child.layout(x + xOffset, y + yOffset, 
-                        x + xOffset + childWidth, 
+                child.layout(x + xOffset, y + yOffset,
+                        x + xOffset + childWidth,
                         y + yOffset + childHeight);
                 x += xInc;
             }
@@ -78,22 +85,42 @@ public class ButtonGridLayout extends ViewGroup {
     
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        int width = mPaddingLeft + mPaddingRight;
-        int height = mPaddingTop + mPaddingBottom;
-        
-        // Measure the first child and get it's size
-        View child = getChildAt(0);
-        child.measure(MeasureSpec.UNSPECIFIED , MeasureSpec.UNSPECIFIED);
-        int childWidth = child.getMeasuredWidth();
-        int childHeight = child.getMeasuredHeight();
-        // Make sure the other children are measured as well, to initialize
-        for (int i = 1; i < getChildCount(); i++) {
-            getChildAt(0).measure(MeasureSpec.UNSPECIFIED , MeasureSpec.UNSPECIFIED);
+        final int count = getChildCount();
+        final int padLeft = getPaddingLeft();
+        final int padRight = getPaddingRight();
+        final int padTop = getPaddingTop();
+        final int padBottom = getPaddingBottom();
+
+        if (count == 0) {
+            setMeasuredDimension(resolveSize(padLeft + padRight, widthMeasureSpec),
+                    resolveSize(padTop + padBottom, heightMeasureSpec));
+            return;
         }
-        // All cells are going to be the size of the first child
-        width += mColumns * childWidth;
-        height += getRows() * childHeight;
-        
+
+        View first = getChildAt(0);
+        ViewGroup.LayoutParams lp = first.getLayoutParams();
+        int cwSpec = (lp != null && lp.width > 0)
+                ? MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY)
+                : MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        int chSpec = (lp != null && lp.height > 0)
+                ? MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY)
+                : MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+
+        first.measure(cwSpec, chSpec);
+        int childWidth = first.getMeasuredWidth();
+        int childHeight = first.getMeasuredHeight();
+        int exactW = MeasureSpec.makeMeasureSpec(childWidth, MeasureSpec.EXACTLY);
+        int exactH = MeasureSpec.makeMeasureSpec(childHeight, MeasureSpec.EXACTLY);
+
+        for (int i = 1; i < count; i++) {
+            getChildAt(i).measure(exactW, exactH);
+        }
+
+        int vGap = (int) (12 * getResources().getDisplayMetrics().density);
+        int hGap = (int) (16 * getResources().getDisplayMetrics().density);
+        int width = padLeft + padRight + mColumns * (childWidth + hGap);
+        int height = padTop + padBottom + getRows() * (childHeight + vGap);
+
         width = resolveSize(width, widthMeasureSpec);
         height = resolveSize(height, heightMeasureSpec);
         setMeasuredDimension(width, height);
