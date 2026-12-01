@@ -110,23 +110,12 @@
             android:visibility="gone">
 
             <org.sipdroid.sipua.ui.InstantAutoCompleteTextView
-                android:id="@+id/txt_callee2"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                style="@style/Widget.Sipdroid.Input"
-                android:text=""
-                android:singleLine="true"
-                android:hint="@string/hint2"
-                android:inputType="phone"
-                android:imeOptions="actionSend" />
-
-            <org.sipdroid.sipua.ui.InstantAutoCompleteTextView
                 android:id="@+id/txt_callee"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
                 style="@style/Widget.Sipdroid.Input"
                 android:text=""
+                android:visibility="gone"
                 android:singleLine="true"
                 android:hint="@string/hint"
                 android:inputType="textEmailAddress"
@@ -136,6 +125,17 @@
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1" />
+
+            <org.sipdroid.sipua.ui.InstantAutoCompleteTextView
+                android:id="@+id/txt_callee2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                style="@style/Widget.Sipdroid.Input"
+                android:text=""
+                android:singleLine="true"
+                android:hint="@string/hint2"
+                android:inputType="phone"
+                android:imeOptions="actionSend" />
 
             <LinearLayout android:orientation="horizontal" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_gravity="center_horizontal">

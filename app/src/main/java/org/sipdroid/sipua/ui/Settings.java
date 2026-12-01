@@ -32,6 +32,7 @@ import android.Manifest;
 import android.annotation.TargetApi;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.DialogInterface.OnClickListener;
 import android.content.SharedPreferences.Editor;
@@ -281,11 +282,57 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
 					return true;
 				}
 			});
+		Preference hideConn = getPreferenceScreen().findPreference("hide_conn_notification");
+		if (hideConn != null)
+			hideConn.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
+				public boolean onPreferenceChange(Preference preference, Object newValue) {
+					boolean on = Boolean.TRUE.equals(newValue);
+					if (on) {
+						stopService(new Intent(Settings.this, RegisterService.class));
+						android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+						nm.cancel(Receiver.REGISTER_NOTIFICATION);
+						nm.cancel(Receiver.REGISTER_NOTIFICATION_0);
+					} else {
+						Receiver.engine(Settings.this);
+					}
+					return true;
+				}
+			});
+		Preference notifSettings = getPreferenceScreen().findPreference("notif_settings");
+		if (notifSettings != null)
+			notifSettings.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+				public boolean onPreferenceClick(Preference preference) {
+					openNotificationSettings();
+					return true;
+				}
+			});
 		if (Build.VERSION.SDK_INT >= 24) {
 			SettingsNew.ignoreBattery(this);
 		}
 	}
 	
+	void openNotificationSettings() {
+		try {
+			Intent i;
+			if (Build.VERSION.SDK_INT >= 26) {
+				i = new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS);
+				i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+				i.putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, "status");
+			} else {
+				i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+				i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+			}
+			startActivity(i);
+		} catch (Exception e) {
+			try {
+				Intent i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+				i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+				startActivity(i);
+			} catch (Exception ignored) {
+			}
+		}
+	}
+
 	void reload() {
 		setPreferenceScreen(null);
 		addPreferencesFromResource(R.xml.preferences);		

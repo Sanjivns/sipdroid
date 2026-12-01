@@ -273,6 +273,37 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
 	TextView mStats;
 	TextView mCodec;
 	
+    void wireInCallControls() {
+    	View b = findViewById(R.id.ctrl_mute);
+    	if (b != null) b.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) { Receiver.engine(InCallScreen.this).togglemute(); }
+    	});
+    	b = findViewById(R.id.ctrl_speaker);
+    	if (b != null) b.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) {
+    			Receiver.engine(InCallScreen.this).speaker(
+    				RtpStreamReceiver.speakermode == AudioManager.MODE_NORMAL ? AudioManager.MODE_IN_CALL : AudioManager.MODE_NORMAL);
+    		}
+    	});
+    	b = findViewById(R.id.ctrl_hold);
+    	if (b != null) b.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) { Receiver.engine(InCallScreen.this).togglehold(); }
+    	});
+    	b = findViewById(R.id.ctrl_end);
+    	if (b != null) b.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) {
+    			Receiver.stopRingtone();
+    			Receiver.engine(InCallScreen.this).rejectcall();
+    		}
+    	});
+    	b = findViewById(R.id.ctrl_dialpad);
+    	if (b != null) b.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) { if (mDialerDrawer != null) mDialerDrawer.animateOpen(); }
+    	});
+    	View controls = findViewById(R.id.incall_controls);
+    	if (controls != null) controls.bringToFront();
+    }
+
     public void initInCallScreen() {
         mInCallPanel = (ViewGroup) findViewById(R.id.inCallPanel);
         mMainFrame = (ViewGroup) findViewById(R.id.mainFrame);
@@ -294,6 +325,7 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
 	    mStats = (TextView) findViewById(R.id.stats);
 	    mCodec = (TextView) findViewById(R.id.codec);
         mDialerDrawer = (SlidingDrawer) findViewById(R.id.dialer_container);
+        wireInCallControls();
         mCallCard.displayOnHoldCallStatus(ccPhone,null);
         mCallCard.displayOngoingCallStatus(ccPhone,null);
         if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE)

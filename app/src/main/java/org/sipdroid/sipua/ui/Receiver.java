@@ -153,13 +153,21 @@ import org.zoolu.sip.provider.SipProvider;
 					Bluetooth.init();
 			} else
 				mSipdroidEngine.CheckEngine();
-			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !hideConnNotification(context)) {
 		        context.startForegroundService(new Intent(context, RegisterService.class));
 		    } else {
-		    	context.startService(new Intent(context,RegisterService.class));
+		    	try {
+		    		context.startService(new Intent(context,RegisterService.class));
+		    	} catch (Exception e) {
+		    		// background start not allowed; registration continues in-process
+		    	}
 		    }
         	
 			return mSipdroidEngine;
+		}
+
+		public static boolean hideConnNotification(Context c) {
+			return PreferenceManager.getDefaultSharedPreferences(c).getBoolean("hide_conn_notification", false);
 		}
 		
 		public static Ringtone oRingtone;
@@ -411,7 +419,9 @@ import org.zoolu.sip.provider.SipProvider;
 					type = REGISTER_NOTIFICATION;
 				else if (type >= REGISTER_NOTIFICATION)
 					type = alloc(type);
-		    	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Receiver.sContext != null && type == REGISTER_NOTIFICATION) {
+		    	if (hideConnNotification(mContext) && type >= REGISTER_NOTIFICATION) {
+		    		// user hid the connection notification
+		    	} else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Receiver.sContext != null && type == REGISTER_NOTIFICATION) {
 					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
 						Receiver.sContext.startForeground(type, notification.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL);
 					else

@@ -239,5 +239,13 @@
 			android:key="debug_share"
 			android:title="@string/settings_debug_share"
 			android:summary="@string/settings_debug_share2" />
+		<CheckBoxPreference
+			android:key="hide_conn_notification"
+			android:title="@string/settings_hide_conn"
+			android:summary="@string/settings_hide_conn2" />
+		<Preference
+			android:key="notif_settings"
+			android:title="@string/settings_notif"
+			android:summary="@string/settings_notif2" />
 	</PreferenceScreen>
 </PreferenceScreen>

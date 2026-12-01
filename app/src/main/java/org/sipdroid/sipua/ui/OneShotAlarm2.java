@@ -41,10 +41,14 @@ public class OneShotAlarm2 extends BroadcastReceiver {
 	        		PreferenceManager.getDefaultSharedPreferences(context).getBoolean(Settings.PREF_3G+(i!=0?i:""), Settings.DEFAULT_3G) ||
 	        		PreferenceManager.getDefaultSharedPreferences(context).getBoolean(Settings.PREF_VPN+(i!=0?i:""), Settings.DEFAULT_VPN) ||
 	        		PreferenceManager.getDefaultSharedPreferences(context).getBoolean(Settings.PREF_4G+(i!=0?i:""), Settings.DEFAULT_4G)) {
-				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !Receiver.hideConnNotification(context)) {
 			        context.startForegroundService(new Intent(context, RegisterService.class));
 			    } else {
-			    	context.startService(new Intent(context,RegisterService.class));
+			    	try {
+			    		context.startService(new Intent(context,RegisterService.class));
+			    	} catch (Exception e) {
+			    		// background start not allowed
+			    	}
 			    }
 	        	return;
 	        }
