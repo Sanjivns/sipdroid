@@ -38,18 +38,13 @@ jobs:
       - name: Prepare signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          SIPDROID_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'sipdroid' }}
-          SIPDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'sipdroid' }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
-          else
-            keytool -genkeypair -v -keystore release.keystore -alias sipdroid \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$SIPDROID_STORE_PASSWORD" \
-              -keypass "$SIPDROID_KEY_PASSWORD" \
-              -dname "CN=Sipdroid Open Source"
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::KEYSTORE_BASE64 secret is not set; refusing to sign with a throwaway key."
+            exit 1
           fi
+          echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
+          test -s release.keystore
 
       - name: Build release APK
         env:

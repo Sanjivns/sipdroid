@@ -3,7 +3,8 @@ apply plugin: 'com.android.application'
 // Release signing: use a keystore from the environment/CI if present,
 // otherwise fall back to the debug key so CI can still produce an APK.
 def keystorePath = System.getenv("SIPDROID_KEYSTORE") ?: "release.keystore"
-def hasKeystore = file(keystorePath).exists()
+def keystoreFile = rootProject.file(keystorePath)
+def hasKeystore = keystoreFile.exists()
 
 android {
     namespace 'org.sipdroid.sipua'
@@ -25,7 +26,7 @@ android {
     signingConfigs {
         release {
             if (hasKeystore) {
-                storeFile file(keystorePath)
+                storeFile keystoreFile
                 storePassword System.getenv("SIPDROID_STORE_PASSWORD") ?: "sipdroid"
                 keyAlias System.getenv("SIPDROID_KEY_ALIAS") ?: "sipdroid"
                 keyPassword System.getenv("SIPDROID_KEY_PASSWORD") ?: "sipdroid"
