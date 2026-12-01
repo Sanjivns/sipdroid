@@ -1,23 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
-        <shape android:shape="rectangle">
+        <shape android:shape="oval">
             <gradient
                 android:angle="315"
                 android:startColor="@color/accent_mint_dark"
-                android:endColor="#1E8F63"
+                android:endColor="#2E8F63"
                 android:type="linear" />
-            <corners android:radius="32dp" />
         </shape>
     </item>
     <item>
-        <shape android:shape="rectangle">
+        <shape android:shape="oval">
             <gradient
                 android:angle="315"
                 android:startColor="@color/accent_glow"
                 android:endColor="@color/accent_mint_dark"
                 android:type="linear" />
-            <corners android:radius="32dp" />
         </shape>
     </item>
 </selector>

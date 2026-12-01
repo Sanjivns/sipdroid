@@ -541,7 +541,7 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
         	Checkin.checkin(false);
         } else if (sharedPreferences.getBoolean(PREF_CALLBACK, DEFAULT_CALLBACK) && sharedPreferences.getBoolean(PREF_CALLTHRU, DEFAULT_CALLTHRU)) {
     		CheckBoxPreference cb = (CheckBoxPreference) getPreferenceScreen().findPreference(key.equals(PREF_CALLBACK) ? PREF_CALLTHRU : PREF_CALLBACK);
-    		cb.setChecked(false);
+    		if (cb != null) cb.setChecked(false);
 	    } else if (key.startsWith(PREF_WLAN) ||
         			key.startsWith(PREF_3G) ||
         			key.startsWith(PREF_4G) ||
@@ -607,13 +607,12 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
        	
     	getPreferenceScreen().findPreference(PREF_SEARCH).setSummary(settings.getString(PREF_SEARCH, DEFAULT_SEARCH)); 
     	getPreferenceScreen().findPreference(PREF_EXCLUDEPAT).setSummary(settings.getString(PREF_EXCLUDEPAT, DEFAULT_EXCLUDEPAT)); 
-    	getPreferenceScreen().findPreference(PREF_POSURL).setSummary(settings.getString(PREF_POSURL, DEFAULT_POSURL)); 
-    	getPreferenceScreen().findPreference(PREF_CALLTHRU2).setSummary(settings.getString(PREF_CALLTHRU2, DEFAULT_CALLTHRU2)); 
-    	if (! settings.getString(PREF_PREF, DEFAULT_PREF).equals(VAL_PREF_PSTN)) {
-    		getPreferenceScreen().findPreference(PREF_PAR).setEnabled(true);
-    	} else {
-    		getPreferenceScreen().findPreference(PREF_PAR).setEnabled(false);
-      	}
+    	android.preference.Preference posUrl = getPreferenceScreen().findPreference(PREF_POSURL);
+    	if (posUrl != null) posUrl.setSummary(settings.getString(PREF_POSURL, DEFAULT_POSURL));
+    	android.preference.Preference callthru2 = getPreferenceScreen().findPreference(PREF_CALLTHRU2);
+    	if (callthru2 != null) callthru2.setSummary(settings.getString(PREF_CALLTHRU2, DEFAULT_CALLTHRU2));
+    	android.preference.Preference par = getPreferenceScreen().findPreference(PREF_PAR);
+    	if (par != null) par.setEnabled(!settings.getString(PREF_PREF, DEFAULT_PREF).equals(VAL_PREF_PSTN));
     	fill(PREF_EARGAIN,  "" + DEFAULT_EARGAIN,  R.array.eargain_values, R.array.eargain_display_values);
     	fill(PREF_MICGAIN,  "" + DEFAULT_MICGAIN,  R.array.eargain_values, R.array.eargain_display_values);
     	fill(PREF_HEARGAIN, "" + DEFAULT_HEARGAIN, R.array.eargain_values, R.array.eargain_display_values);
@@ -633,16 +632,10 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
     		getPreferenceScreen().findPreference(PREF_MMTEL_QVALUE).setEnabled(false);       	
     	}
     	
-    	if (settings.getBoolean(PREF_CALLTHRU, DEFAULT_CALLTHRU)) {
-    		getPreferenceScreen().findPreference(PREF_CALLTHRU2).setEnabled(true);
-    	} else {
-    		getPreferenceScreen().findPreference(PREF_CALLTHRU2).setEnabled(false);
-    	}
-       	if (! settings.getString(PREF_POSURL, DEFAULT_POSURL).equals(DEFAULT_POSURL)) {
-    		getPreferenceScreen().findPreference(PREF_CALLBACK).setEnabled(! DEFAULT_CALLBACK);
-       	} else {
-    		getPreferenceScreen().findPreference(PREF_CALLBACK).setEnabled(DEFAULT_CALLBACK);
-       	}
+    	android.preference.Preference callthru2b = getPreferenceScreen().findPreference(PREF_CALLTHRU2);
+    	if (callthru2b != null) callthru2b.setEnabled(settings.getBoolean(PREF_CALLTHRU, DEFAULT_CALLTHRU));
+    	android.preference.Preference callback = getPreferenceScreen().findPreference(PREF_CALLBACK);
+    	if (callback != null) callback.setEnabled(!settings.getString(PREF_POSURL, DEFAULT_POSURL).equals(DEFAULT_POSURL) ? !DEFAULT_CALLBACK : DEFAULT_CALLBACK);
        	getPreferenceScreen().findPreference(PREF_BLUETOOTH).setEnabled(RtpStreamReceiver.isBluetoothSupported());
     }
 

@@ -60,6 +60,7 @@ import android.widget.AutoCompleteTextView;
 import android.widget.Button;
 import android.widget.CursorAdapter;
 import android.widget.Filterable;
+import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.AdapterView.OnItemClickListener;
 
@@ -129,6 +130,26 @@ public class Sipdroid extends Activity implements OnDismissListener {
 	    CallsAdapter adapter = new CallsAdapter(this, cursor);
 	    sip_uri_box.setAdapter(adapter);
 	    sip_uri_box2.setAdapter(adapter);
+
+	    try {
+	    	ListView recent = (ListView) findViewById(R.id.recent_list);
+	    	if (recent != null) {
+	    		Cursor recentCursor = content.query(Calls.CONTENT_URI, RECENT_PROJECTION, null, null, Calls.DATE + " DESC");
+	    		recent.setAdapter(new RecentsAdapter(this, recentCursor));
+	    		recent.setOnItemClickListener(new OnItemClickListener() {
+	    			public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+	    				Cursor c = (Cursor) parent.getItemAtPosition(position);
+	    				if (c != null) {
+	    					String number = c.getString(c.getColumnIndex(Calls.NUMBER));
+	    					sip_uri_box2.setText(number);
+	    					call_menu(sip_uri_box2);
+	    				}
+	    			}
+	    		});
+	    	}
+	    } catch (Exception e) {
+	    	// no call-log permission yet; the list stays empty
+	    }
 	}
 	
 	public static class CallsCursor extends CursorWrapper {
@@ -218,6 +239,41 @@ public class Sipdroid extends Activity implements OnDismissListener {
         Calls.NUMBER,
         Calls.CACHED_NAME
 	};
+
+	private static final String[] RECENT_PROJECTION = new String[] {
+        Calls._ID,
+        Calls.NUMBER,
+        Calls.CACHED_NAME,
+        Calls.DATE
+	};
+
+	/** Recently dialed numbers, shown on the landing screen. */
+	public static class RecentsAdapter extends CursorAdapter {
+	    public RecentsAdapter(Context context, Cursor c) {
+	        super(context, c, 0);
+	    }
+
+	    public View newView(Context context, Cursor cursor, ViewGroup parent) {
+	        return LayoutInflater.from(context).inflate(android.R.layout.simple_list_item_2, parent, false);
+	    }
+
+	    @Override
+	    public void bindView(View view, Context context, Cursor cursor) {
+	        String number = cursor.getString(cursor.getColumnIndex(Calls.NUMBER));
+	        String name = cursor.getString(cursor.getColumnIndex(Calls.CACHED_NAME));
+	        TextView title = (TextView) view.findViewById(android.R.id.text1);
+	        TextView subtitle = (TextView) view.findViewById(android.R.id.text2);
+	        if (name != null && name.trim().length() > 0) {
+	            title.setText(name);
+	            subtitle.setText(number);
+	        } else {
+	            title.setText(number);
+	            subtitle.setText("");
+	        }
+	        title.setTextColor(0xFFFFFFFF);
+	        subtitle.setTextColor(0x99FFFFFF);
+	    }
+	}
 
 	@Override
 	public void onCreate(Bundle icicle) {

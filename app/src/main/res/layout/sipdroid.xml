@@ -6,8 +6,8 @@
     android:background="@drawable/bg_screen"
     android:paddingLeft="20dp"
     android:paddingRight="20dp"
-    android:paddingTop="24dp"
-    android:paddingBottom="20dp">
+    android:paddingTop="20dp"
+    android:paddingBottom="16dp">
 
     <!-- Brand + quick actions -->
     <LinearLayout
@@ -27,12 +27,6 @@
                 android:layout_height="wrap_content"
                 style="@style/Text.Sipdroid.Title"
                 android:text="@string/app_name" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                style="@style/Text.Sipdroid.Subtitle"
-                android:text="@string/hint2" />
         </LinearLayout>
 
         <ImageButton
@@ -69,23 +63,30 @@
             android:contentDescription="@string/menu_exit" />
     </LinearLayout>
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-
-    <!-- Dial target -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="10dp"
+        android:layout_marginTop="18dp"
+        android:layout_marginBottom="6dp"
         style="@style/Text.Sipdroid.SectionLabel"
-        android:text="@string/menu_call" />
+        android:text="@string/recent" />
+
+    <!-- Recently dialed numbers -->
+    <ListView
+        android:id="@+id/recent_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:divider="@null"
+        android:dividerHeight="0dp"
+        android:scrollbars="none"
+        android:cacheColorHint="@android:color/transparent" />
 
     <org.sipdroid.sipua.ui.InstantAutoCompleteTextView
         android:id="@+id/txt_callee2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
         style="@style/Widget.Sipdroid.Input"
         android:text=""
         android:singleLine="true"
@@ -97,7 +98,7 @@
         android:id="@+id/txt_callee"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="10dp"
         style="@style/Widget.Sipdroid.Input"
         android:text=""
         android:singleLine="true"
@@ -105,15 +106,12 @@
         android:inputType="textEmailAddress"
         android:imeOptions="actionSend" />
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-
     <Button
         android:id="@+id/call_button"
-        android:layout_width="match_parent"
-        android:layout_height="64dp"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="14dp"
         style="@style/Widget.Sipdroid.CallButton"
-        android:text="@string/menu_call" />
+        android:text="&#9742;" />
 </LinearLayout>

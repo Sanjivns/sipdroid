@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Soft blurred-wallpaper feel: deep ink base with two low-opacity glows. -->
+<!-- PenguinOS in-call night gradient, approximated as a layered shape. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape>
             <gradient
                 android:angle="270"
-                android:startColor="@color/ink_900"
-                android:centerColor="#12162A"
-                android:endColor="@color/ink_900"
+                android:startColor="@color/incall_gradient_top"
+                android:centerColor="@color/incall_gradient_middle"
+                android:endColor="@color/incall_gradient_bottom"
                 android:type="linear" />
         </shape>
     </item>
@@ -15,22 +15,11 @@
         <shape>
             <gradient
                 android:type="radial"
-                android:gradientRadius="460dp"
+                android:gradientRadius="520dp"
                 android:centerX="0.5"
-                android:centerY="0.10"
-                android:startColor="#2E3EE0A1"
-                android:endColor="#003EE0A1" />
-        </shape>
-    </item>
-    <item>
-        <shape>
-            <gradient
-                android:type="radial"
-                android:gradientRadius="420dp"
-                android:centerX="0.5"
-                android:centerY="0.96"
-                android:startColor="#2E5B7CFF"
-                android:endColor="#005B7CFF" />
+                android:centerY="0.08"
+                android:startColor="#33FFFFFF"
+                android:endColor="#00FFFFFF" />
         </shape>
     </item>
 </layer-list>
