@@ -167,37 +167,33 @@ public class RtpStreamReceiver extends Thread {
 	static int oldvol = -1;
 	
 	static int stream() {
-		return speakermode == AudioManager.MODE_IN_CALL?AudioManager.STREAM_VOICE_CALL:AudioManager.STREAM_MUSIC;
+		return AudioManager.STREAM_VOICE_CALL;
 	}
 	
 	public static synchronized void ringback(boolean ringback) {
 		if (ringback && ringbackPlayer == null) {
 			int toneVol = speakermode == AudioManager.MODE_NORMAL
-					? 45
+					? 55
 					: Math.min(70, Math.max(25, (int)(ToneGenerator.MAX_VOLUME * 1.4f * org.sipdroid.sipua.ui.Settings.getEarGain())));
 			ringbackPlayer = new ToneGenerator(stream(), toneVol);
 			AudioManager am = (AudioManager) Receiver.mContext.getSystemService(
                     Context.AUDIO_SERVICE);
-			oldvol = am.getStreamVolume(AudioManager.STREAM_MUSIC);
 			setMode(speakermode);
 			enableBluetooth(PreferenceManager.getDefaultSharedPreferences(Receiver.mContext).getBoolean(org.sipdroid.sipua.ui.Settings.PREF_BLUETOOTH,
 					org.sipdroid.sipua.ui.Settings.DEFAULT_BLUETOOTH));
-			int defaultVol = speakermode == AudioManager.MODE_NORMAL
-					? am.getStreamMaxVolume(stream()) * 3 / 5
-					: am.getStreamMaxVolume(stream()) * 3 / 4;
-			am.setStreamVolume(stream(),
-					PreferenceManager.getDefaultSharedPreferences(Receiver.mContext).getInt("volume"+speakermode, defaultVol), 0);
+			int maxVol = am.getStreamMaxVolume(stream());
+			int defaultVol = Math.max(1, maxVol * 3 / 4);
+			int savedVol = PreferenceManager.getDefaultSharedPreferences(Receiver.mContext).getInt("volume"+speakermode, defaultVol);
+			if (savedVol <= 0) savedVol = defaultVol;
+			am.setStreamVolume(stream(), Math.min(maxVol, savedVol), 0);
 			ringbackPlayer.startTone(ToneGenerator.TONE_SUP_RINGTONE);
 		} else if (!ringback && ringbackPlayer != null) {
 			ringbackPlayer.stopTone();
 			ringbackPlayer.release();
 			ringbackPlayer = null;
 			if (Receiver.call_state == UserAgent.UA_STATE_IDLE) {
-		        AudioManager am = (AudioManager) Receiver.mContext.getSystemService(
-	                    Context.AUDIO_SERVICE);
 				restoreMode();
 				enableBluetooth(false);
-				am.setStreamVolume(AudioManager.STREAM_MUSIC,oldvol,0);
 				oldvol = -1;
 			}
 		}
@@ -310,11 +306,11 @@ public class RtpStreamReceiver extends Thread {
 				track.setStereoVolume(AudioTrack.getMaxVolume(),AudioTrack.getMaxVolume());
 				break;
 		}
-		setStreamVolume(stream(),
-				PreferenceManager.getDefaultSharedPreferences(Receiver.mContext).getInt("volume"+speakermode, 
-				am.getStreamMaxVolume(stream())*
-				(speakermode == AudioManager.MODE_NORMAL?4:3)/4
-				),0);
+		int maxVol = am.getStreamMaxVolume(stream());
+		int defaultVol = Math.max(1, maxVol * 3 / 4);
+		int savedVol = PreferenceManager.getDefaultSharedPreferences(Receiver.mContext).getInt("volume"+speakermode, defaultVol);
+		if (savedVol <= 0) savedVol = defaultVol;
+		setStreamVolume(stream(), Math.min(maxVol, savedVol), 0);
 	}
 	
 	void saveVolume() {
@@ -357,9 +353,12 @@ public class RtpStreamReceiver extends Thread {
 		edit.commit();
 		AudioManager am = (AudioManager) Receiver.mContext.getSystemService(Context.AUDIO_SERVICE);
 		if (Integer.parseInt(Build.VERSION.SDK) >= 5) {
+			if (Build.VERSION.SDK_INT >= 11) {
+				am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+			}
 			am.setSpeakerphoneOn(mode == AudioManager.MODE_NORMAL);
 			if (samsung) RtpStreamSender.changed = true;
-			if (Integer.parseInt(Build.VERSION.SDK) >= 31) {
+			if (Build.VERSION.SDK_INT >= 31) {
 				ArrayList<Integer> targetTypes = new ArrayList<Integer>();
 				if (mode != AudioManager.MODE_NORMAL) {
 				    targetTypes.add(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE);
@@ -382,6 +381,7 @@ public class RtpStreamReceiver extends Thread {
 		Bluetooth.enable(bluetoothmode);
 	}
 	
+	@TargetApi(31)
 	public static void restoreMode() {
 		if (PreferenceManager.getDefaultSharedPreferences(Receiver.mContext).getBoolean(org.sipdroid.sipua.ui.Settings.PREF_SETMODE, org.sipdroid.sipua.ui.Settings.DEFAULT_SETMODE)) {
 			Editor edit = PreferenceManager.getDefaultSharedPreferences(Receiver.mContext).edit();
@@ -389,10 +389,12 @@ public class RtpStreamReceiver extends Thread {
 			edit.commit();
 			if (Receiver.pstn_state == null || Receiver.pstn_state.equals("IDLE")) {
 				AudioManager am = (AudioManager) Receiver.mContext.getSystemService(Context.AUDIO_SERVICE);
+				if (Build.VERSION.SDK_INT >= 31) {
+					am.clearCommunicationDevice();
+				}
 				if (Integer.parseInt(Build.VERSION.SDK) >= 5)
 					am.setSpeakerphoneOn(false);
-				else
-					am.setMode(AudioManager.MODE_NORMAL);
+				am.setMode(AudioManager.MODE_NORMAL);
 			}
 		}
 	}
