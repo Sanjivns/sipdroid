@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.preference.PreferenceManager;
 import android.util.Log;
+import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -41,6 +42,9 @@ public final class DebugLog {
         }
         logFile = new File(dir, "sipdroid.log");
         enabled = PreferenceManager.getDefaultSharedPreferences(app).getBoolean(PREF, false);
+        if (enabled) {
+            write("I", "DebugLog", "session started", null);
+        }
 
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
@@ -60,6 +64,9 @@ public final class DebugLog {
 
     public static void setEnabled(boolean on) {
         enabled = on;
+        if (on) {
+            write("I", "DebugLog", "logging enabled", null);
+        }
     }
 
     private static File logFile(Context context) {
@@ -112,6 +119,9 @@ public final class DebugLog {
     public static void share(Context context) {
         File file = logFile(context);
         if (!file.exists() || file.length() == 0) {
+            Toast.makeText(context.getApplicationContext(),
+                    "No log yet. Turn on 'Record debug log' and use the app first.",
+                    Toast.LENGTH_LONG).show();
             return;
         }
         Uri uri = DebugLogProvider.uri(context);

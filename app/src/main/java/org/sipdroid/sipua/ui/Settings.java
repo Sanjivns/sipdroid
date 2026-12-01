@@ -263,11 +263,21 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
     	if (Receiver.mContext == null) Receiver.mContext = this;
 		addPreferencesFromResource(R.xml.preferences);
 		setDefaultValues();
+		if (getActionBar() != null)
+			getActionBar().setDisplayHomeAsUpEnabled(true);
 		Preference dbgShare = getPreferenceScreen().findPreference("debug_share");
 		if (dbgShare != null)
 			dbgShare.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
 				public boolean onPreferenceClick(Preference preference) {
 					DebugLog.share(Settings.this);
+					return true;
+				}
+			});
+		Preference dbgLog = getPreferenceScreen().findPreference(DebugLog.PREF);
+		if (dbgLog != null)
+			dbgLog.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
+				public boolean onPreferenceChange(Preference preference, Object newValue) {
+					DebugLog.setEnabled(Boolean.TRUE.equals(newValue));
 					return true;
 				}
 			});
@@ -332,6 +342,11 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
     @TargetApi(23)
 	public boolean onOptionsItemSelected(MenuItem item) {
     	context = this;
+
+    	if (item.getItemId() == android.R.id.home) {
+    		finish();
+    		return true;
+    	}
 
     	switch (item.getItemId()) {
             case MENU_IMPORT:            	

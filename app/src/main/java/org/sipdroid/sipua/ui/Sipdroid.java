@@ -317,13 +317,51 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		});
 		on(this,true);
 
-		View contactsButton = (View) findViewById(R.id.contacts_button);
-		contactsButton.setOnClickListener(new Button.OnClickListener() {
+		callButton = (Button) findViewById(R.id.call_button);
+		callButton.setOnClickListener(new Button.OnClickListener() {
 			public void onClick(View v) {
-				Intent myIntent = new Intent(Intent.ACTION_DIAL);
-				startActivity(myIntent);
+				call_menu(sip_uri_box2.getText().length() > 0? sip_uri_box2 : sip_uri_box);
 			}
 		});
+
+		final View recentsTab = findViewById(R.id.recents_tab);
+		final View keypadTab = findViewById(R.id.keypad_tab);
+		final View recentsPanel = findViewById(R.id.recent_list);
+		final View keypadPanel = findViewById(R.id.keypad_panel);
+		if (recentsTab != null && keypadTab != null && keypadPanel != null) {
+			recentsTab.setOnClickListener(new View.OnClickListener() {
+				public void onClick(View v) {
+					recentsPanel.setVisibility(View.VISIBLE);
+					keypadPanel.setVisibility(View.GONE);
+					recentsTab.setBackgroundResource(R.drawable.bg_tab_selected);
+					keypadTab.setBackgroundResource(0);
+					((TextView) recentsTab).setTextColor(0xFFFFFFFF);
+					((TextView) keypadTab).setTextColor(0xFFA99BC0);
+				}
+			});
+			keypadTab.setOnClickListener(new View.OnClickListener() {
+				public void onClick(View v) {
+					recentsPanel.setVisibility(View.GONE);
+					keypadPanel.setVisibility(View.VISIBLE);
+					keypadTab.setBackgroundResource(R.drawable.bg_tab_selected);
+					recentsTab.setBackgroundResource(0);
+					((TextView) keypadTab).setTextColor(0xFFFFFFFF);
+					((TextView) recentsTab).setTextColor(0xFFA99BC0);
+				}
+			});
+			hookKey(R.id.k0, "0");
+			hookKey(R.id.k1, "1");
+			hookKey(R.id.k2, "2");
+			hookKey(R.id.k3, "3");
+			hookKey(R.id.k4, "4");
+			hookKey(R.id.k5, "5");
+			hookKey(R.id.k6, "6");
+			hookKey(R.id.k7, "7");
+			hookKey(R.id.k8, "8");
+			hookKey(R.id.k9, "9");
+			hookKey(R.id.kstar, "*");
+			hookKey(R.id.kpound, "#");
+		}
 
 		final Context mContext = this;
 
@@ -346,13 +384,6 @@ public class Sipdroid extends Activity implements OnDismissListener {
 			}
 		});
 
-		callButton = (Button) findViewById(R.id.call_button);
-		callButton.setOnClickListener(new Button.OnClickListener() {
-			public void onClick(View v) {
-				call_menu(sip_uri_box2.getText().length() > 0? sip_uri_box2 : sip_uri_box);
-			}
-		});
-		
 		if (!PreferenceManager.getDefaultSharedPreferences(this).getBoolean(Settings.PREF_NOPORT, Settings.DEFAULT_NOPORT)) {
 			boolean ask = false;
     		for (int i = 0; i < SipdroidEngine.LINES; i++) {
@@ -450,6 +481,17 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		m.setIcon(android.R.drawable.ic_menu_preferences);
 						
 		return result;
+	}
+
+	private void hookKey(int id, final String value) {
+		View v = findViewById(id);
+		if (v != null) {
+			v.setOnClickListener(new View.OnClickListener() {
+				public void onClick(View view) {
+					sip_uri_box2.append(value);
+				}
+			});
+		}
 	}
 
 	void call_menu(AutoCompleteTextView view)

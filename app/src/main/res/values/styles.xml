@@ -67,4 +67,14 @@
         <item name="android:paddingBottom">10dp</item>
     </style>
 
+<style name="Widget.Sipdroid.Key" parent="">
+        <item name="android:background">@drawable/bg_key</item>
+        <item name="android:layout_width">68dp</item>
+        <item name="android:layout_height">68dp</item>
+        <item name="android:layout_margin">6dp</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:gravity">center</item>
+    </style>
+
 </resources>

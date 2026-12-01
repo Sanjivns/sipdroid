@@ -311,7 +311,8 @@
 
 <string name="help_speakerphone">Press and hold volume buttons to force talk</string>
 <string name="menu_create">New PBX linked to my Google Voice</string>
-<string name="recent">Recent</string>
+<string name="recent">Recents</string>
+<string name="keypad">Keypad</string>
 <string name="settings_debug">Debugging</string>
 <string name="settings_debug_log">Record debug log</string>
 <string name="settings_debug_log2">Save app logs and crashes to a file you can share</string>
