@@ -321,6 +321,6 @@
 <string name="settings_hide_conn">Hide connection notification</string>
 <string name="settings_hide_conn2">Stops the persistent foreground notification. Background calls may be less reliable when on.</string>
 <string name="settings_notif">System notification settings</string>
-<string name="settings_notif2">Open Android's settings for the Status channel</string>
+<string name="settings_notif2">Open the system settings for the Status channel</string>
 
 </resources>
