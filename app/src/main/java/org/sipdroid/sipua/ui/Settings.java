@@ -166,7 +166,7 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
 	public static final boolean	DEFAULT_AUTO_ON = false;
 	public static final boolean	DEFAULT_AUTO_ONDEMAND = false;
 	public static final boolean	DEFAULT_AUTO_HEADSET = false;
-	public static final boolean	DEFAULT_MWI_ENABLED = true;
+	public static final boolean	DEFAULT_MWI_ENABLED = false;
 	public static final boolean DEFAULT_REGISTRATION = true;
 	public static final boolean	DEFAULT_NOTIFY = false;
 	public static final boolean	DEFAULT_NODATA = false;
@@ -421,7 +421,7 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
 
 		if (! settings.contains(PREF_MWI_ENABLED)) {
 			TwoStatePreference cb = (TwoStatePreference) getPreferenceScreen().findPreference(PREF_MWI_ENABLED);
-			if (cb != null) cb.setChecked(true);
+			if (cb != null) cb.setChecked(DEFAULT_MWI_ENABLED);
 		}
 
 		settings.registerOnSharedPreferenceChangeListener(this);

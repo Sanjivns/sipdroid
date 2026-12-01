@@ -34,7 +34,7 @@
 	<uses-feature android:name="android.hardware.telephony" android:required="false"/>
 	<uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 	<uses-feature android:name="android.hardware.wifi" android:required="false"/>
-	<application android:name=".SipdroidApp" android:icon="@drawable/icon64" android:label="@string/app_name" android:theme="@style/MyHoloTheme">
+	<application android:name=".SipdroidApp" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="@string/app_name" android:theme="@style/MyHoloTheme">
         <activity android:name="org.sipdroid.sipua.ui.Sipdroid" android:label="@string/app_name" android:launchMode="singleTop"
         	android:theme="@style/Theme.Sipdroid.NoActionBar"
         	android:exported="true" android:configChanges="orientation|keyboardHidden" android:showWhenLocked="true" android:showOnLockScreen="true">

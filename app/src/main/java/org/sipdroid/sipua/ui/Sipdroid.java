@@ -159,9 +159,13 @@ public class Sipdroid extends Activity implements OnDismissListener {
 	    ContentResolver content = getContentResolver();
 	    Cursor cursor = content.query(Calls.CONTENT_URI,
 	            PROJECTION, Calls.NUMBER+" like ?", new String[] { "%@%" }, Calls.DEFAULT_SORT_ORDER);
-	    CallsAdapter adapter = new CallsAdapter(this, cursor);
-	    sip_uri_box.setAdapter(adapter);
-	    sip_uri_box2.setAdapter(adapter);
+	    if (sip_uri_box.getAdapter() instanceof CallsAdapter) {
+	    	((CallsAdapter) sip_uri_box.getAdapter()).changeCursor(cursor);
+	    } else {
+	    	CallsAdapter adapter = new CallsAdapter(this, cursor);
+	    	sip_uri_box.setAdapter(adapter);
+	    	sip_uri_box2.setAdapter(adapter);
+	    }
 
 	    try {
 	    	ListView recent = (ListView) findViewById(R.id.recent_list);
@@ -404,78 +408,94 @@ public class Sipdroid extends Activity implements OnDismissListener {
 			return DateUtils.formatDateTime(ctx, timeMs, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH);
 		}
 
+		private static class ViewHolder {
+			View avatarBg;
+			TextView avatarText;
+			ImageView avatarIcon;
+			TextView title;
+			TextView countView;
+			ImageView typeIcon;
+			TextView subtitle;
+			View callBtn;
+		}
+
 		public View getView(int position, View convertView, ViewGroup parent) {
 			View view = convertView;
+			ViewHolder h;
 			if (view == null) {
 				view = LayoutInflater.from(context).inflate(R.layout.item_recent_call, parent, false);
+				h = new ViewHolder();
+				h.avatarBg = view.findViewById(R.id.recent_avatar_bg);
+				h.avatarText = (TextView) view.findViewById(R.id.recent_avatar_text);
+				h.avatarIcon = (ImageView) view.findViewById(R.id.recent_avatar_icon);
+				h.title = (TextView) view.findViewById(R.id.recent_title);
+				h.countView = (TextView) view.findViewById(R.id.recent_count);
+				h.typeIcon = (ImageView) view.findViewById(R.id.recent_type_icon);
+				h.subtitle = (TextView) view.findViewById(R.id.recent_subtitle);
+				h.callBtn = view.findViewById(R.id.recent_call_btn);
+				if (h.avatarBg.getBackground() != null) {
+					h.avatarBg.setBackground(h.avatarBg.getBackground().mutate());
+				}
+				view.setTag(h);
+			} else {
+				h = (ViewHolder) view.getTag();
 			}
 			final RecentEntry item = items.get(position);
 			boolean hasName = item.name != null && item.name.trim().length() > 0;
 			boolean isMissed = item.type == Calls.MISSED_TYPE;
 
-			View avatarBg = view.findViewById(R.id.recent_avatar_bg);
-			TextView avatarText = (TextView) view.findViewById(R.id.recent_avatar_text);
-			ImageView avatarIcon = (ImageView) view.findViewById(R.id.recent_avatar_icon);
-			TextView title = (TextView) view.findViewById(R.id.recent_title);
-			TextView countView = (TextView) view.findViewById(R.id.recent_count);
-			ImageView typeIcon = (ImageView) view.findViewById(R.id.recent_type_icon);
-			TextView subtitle = (TextView) view.findViewById(R.id.recent_subtitle);
-			View callBtn = view.findViewById(R.id.recent_call_btn);
-
 			String hashKey = hasName ? item.name.trim() : item.number;
 			int colorIdx = Math.abs(hashKey.hashCode()) % AVATAR_COLORS.length;
-			Drawable bg = avatarBg.getBackground();
+			Drawable bg = h.avatarBg.getBackground();
 			if (bg != null) {
-				bg = bg.mutate();
 				bg.setColorFilter(AVATAR_COLORS[colorIdx], PorterDuff.Mode.SRC_IN);
-				avatarBg.setBackground(bg);
 			}
 
 			if (hasName) {
 				char first = Character.toUpperCase(item.name.trim().charAt(0));
-				avatarText.setText(String.valueOf(first));
-				avatarText.setVisibility(View.VISIBLE);
-				avatarIcon.setVisibility(View.GONE);
-				title.setText(item.name.trim());
+				h.avatarText.setText(String.valueOf(first));
+				h.avatarText.setVisibility(View.VISIBLE);
+				h.avatarIcon.setVisibility(View.GONE);
+				h.title.setText(item.name.trim());
 			} else {
-				avatarText.setVisibility(View.GONE);
-				avatarIcon.setVisibility(View.VISIBLE);
-				title.setText(item.number);
+				h.avatarText.setVisibility(View.GONE);
+				h.avatarIcon.setVisibility(View.VISIBLE);
+				h.title.setText(item.number);
 			}
 
-			title.setTextColor(isMissed ? 0xFFF87171 : 0xFFF4F6FA);
+			h.title.setTextColor(isMissed ? 0xFFFF453A : 0xFFFFFFFF);
 
 			if (item.count > 1) {
-				countView.setText("(" + item.count + ")");
-				countView.setVisibility(View.VISIBLE);
+				h.countView.setText("(" + item.count + ")");
+				h.countView.setVisibility(View.VISIBLE);
 			} else {
-				countView.setVisibility(View.GONE);
+				h.countView.setVisibility(View.GONE);
 			}
 
 			String typeLabel;
 			if (item.type == Calls.INCOMING_TYPE) {
-				typeIcon.setImageResource(R.drawable.ic_vec_call_incoming);
-				typeIcon.setColorFilter(0xFF5B8CFF, PorterDuff.Mode.SRC_IN);
+				h.typeIcon.setImageResource(R.drawable.ic_vec_call_incoming);
+				h.typeIcon.setColorFilter(0xFF0A84FF, PorterDuff.Mode.SRC_IN);
 				typeLabel = "Incoming";
 			} else if (item.type == Calls.MISSED_TYPE) {
-				typeIcon.setImageResource(R.drawable.ic_vec_call_missed);
-				typeIcon.setColorFilter(0xFFF87171, PorterDuff.Mode.SRC_IN);
+				h.typeIcon.setImageResource(R.drawable.ic_vec_call_missed);
+				h.typeIcon.setColorFilter(0xFFFF453A, PorterDuff.Mode.SRC_IN);
 				typeLabel = "Missed";
 			} else {
-				typeIcon.setImageResource(R.drawable.ic_vec_call_outgoing);
-				typeIcon.setColorFilter(0xFF34D399, PorterDuff.Mode.SRC_IN);
+				h.typeIcon.setImageResource(R.drawable.ic_vec_call_outgoing);
+				h.typeIcon.setColorFilter(0xFF30D158, PorterDuff.Mode.SRC_IN);
 				typeLabel = "Outgoing";
 			}
 
 			String timeStr = formatTime(context, item.date);
 			String detail = hasName ? item.number : typeLabel;
 			if (timeStr.length() > 0) {
-				subtitle.setText(detail + "  \u00B7  " + timeStr);
+				h.subtitle.setText(detail + "  \u00B7  " + timeStr);
 			} else {
-				subtitle.setText(detail);
+				h.subtitle.setText(detail);
 			}
 
-			callBtn.setOnClickListener(new View.OnClickListener() {
+			h.callBtn.setOnClickListener(new View.OnClickListener() {
 				public void onClick(View v) {
 					if (callListener != null) callListener.onCall(item.number);
 				}

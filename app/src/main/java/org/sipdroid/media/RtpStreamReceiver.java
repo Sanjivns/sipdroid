@@ -378,7 +378,9 @@ public class RtpStreamReceiver extends Thread {
 			}
 		} else
 			am.setMode(mode);
-		Bluetooth.enable(bluetoothmode);
+		if (bluetoothmode) {
+			Bluetooth.enable(true);
+		}
 	}
 	
 	@TargetApi(31)

@@ -49,22 +49,14 @@
 
                 <TextView
                     android:id="@+id/codec"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:gravity="center_horizontal"
-                    android:textColor="@color/text_muted"
-                    android:textSize="11sp" />
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/stats"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginBottom="18dp"
-                    android:gravity="center_horizontal"
-                    android:textColor="@color/text_muted"
-                    android:textSize="11sp"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
                     android:visibility="gone" />
 
                 <!-- Incoming Call Controls: Decline / Answer (PenguinOS 76dp circles) -->

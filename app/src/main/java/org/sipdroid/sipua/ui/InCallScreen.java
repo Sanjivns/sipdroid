@@ -235,22 +235,6 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
     			moveBack();
     			break;
     		case MSG_TICK:
-    			mCodec.setText(RtpStreamReceiver.getCodec());
-    			if (RtpStreamReceiver.good != 0) {
-    				if (RtpStreamReceiver.timeout != 0)
-    					mStats.setText("no data");
-    				else if (RtpStreamSender.m > 1)
-	    				mStats.setText(Math.round(RtpStreamReceiver.loss/RtpStreamReceiver.good*100)+"%loss, "+
-	    						Math.round(RtpStreamReceiver.lost/RtpStreamReceiver.good*100)+"%lost, "+
-	    						Math.round(RtpStreamReceiver.late/RtpStreamReceiver.good*100)+"%late (>"+
-	    						(RtpStreamReceiver.jitter-250*RtpStreamReceiver.mu)/8/RtpStreamReceiver.mu+"ms)");
-    				else
-	    				mStats.setText(Math.round(RtpStreamReceiver.lost/RtpStreamReceiver.good*100)+"%lost, "+
-	    						Math.round(RtpStreamReceiver.late/RtpStreamReceiver.good*100)+"%late (>"+
-	    						(RtpStreamReceiver.jitter-250*RtpStreamReceiver.mu)/8/RtpStreamReceiver.mu+"ms)");
-    				mStats.setVisibility(View.VISIBLE);
-    			} else
-    				mStats.setVisibility(View.GONE);
     			updateInCallControlStates();
     			break;
     		case MSG_POPUP:
