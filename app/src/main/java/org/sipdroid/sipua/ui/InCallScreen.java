@@ -268,8 +268,8 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
 
 	ViewGroup mInCallPanel,mMainFrame;
 	View mDtmfOverlay;
-	View mIncomingControls, mActiveControls;
-	ImageButton mCtrlMute, mCtrlSpeaker, mCtrlHold, mCtrlDialpad;
+	View mIncomingControls, mActiveControls, mCtrlBluetoothContainer;
+	ImageButton mCtrlMute, mCtrlSpeaker, mCtrlHold, mCtrlDialpad, mCtrlBluetooth;
 	boolean mMuted = false;
 	public static SlidingCardManager mSlidingCardManager;
 	TextView mStats;
@@ -297,7 +297,7 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
 	void styleToggleButton(ImageButton btn, boolean active) {
 		if (btn == null) return;
 		btn.setSelected(active);
-		btn.setColorFilter(active ? 0xFF0B0E14 : 0xFFF4F6FA, PorterDuff.Mode.SRC_IN);
+		btn.setColorFilter(active ? 0xFF000000 : 0xFFFFFFFF, PorterDuff.Mode.SRC_IN);
 	}
 
 	void updateInCallControlStates() {
@@ -313,10 +313,15 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
 		}
 		boolean speakerOn = RtpStreamReceiver.speakermode == AudioManager.MODE_NORMAL;
 		boolean onHold = Receiver.call_state == UserAgent.UA_STATE_HOLD;
+		boolean btAvailable = RtpStreamReceiver.isBluetoothAvailable() || RtpStreamReceiver.bluetoothmode;
+		if (mCtrlBluetoothContainer != null) {
+			mCtrlBluetoothContainer.setVisibility(btAvailable ? View.VISIBLE : View.GONE);
+		}
 		styleToggleButton(mCtrlMute, mMuted);
 		styleToggleButton(mCtrlSpeaker, speakerOn);
 		styleToggleButton(mCtrlHold, onHold);
 		styleToggleButton(mCtrlDialpad, isDtmfOpen());
+		styleToggleButton(mCtrlBluetooth, RtpStreamReceiver.bluetoothmode);
 	}
 	
     void wireInCallControls() {
@@ -326,6 +331,16 @@ public class InCallScreen extends CallScreen implements View.OnClickListener, Se
     	mCtrlSpeaker = (ImageButton) findViewById(R.id.ctrl_speaker);
     	mCtrlHold = (ImageButton) findViewById(R.id.ctrl_hold);
     	mCtrlDialpad = (ImageButton) findViewById(R.id.ctrl_dialpad);
+    	mCtrlBluetoothContainer = findViewById(R.id.ctrl_bluetooth_container);
+    	mCtrlBluetooth = (ImageButton) findViewById(R.id.ctrl_bluetooth);
+
+    	if (mCtrlBluetooth != null) mCtrlBluetooth.setOnClickListener(new View.OnClickListener() {
+    		public void onClick(View v) {
+    			v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    			Receiver.engine(InCallScreen.this).togglebluetooth();
+    			updateInCallControlStates();
+    		}
+    	});
 
     	if (mCtrlMute != null) mCtrlMute.setOnClickListener(new View.OnClickListener() {
     		public void onClick(View v) {

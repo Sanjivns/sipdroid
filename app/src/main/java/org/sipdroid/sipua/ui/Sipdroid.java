@@ -46,12 +46,17 @@ import android.database.Cursor;
 import android.database.CursorWrapper;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.preference.PreferenceManager;
 import android.provider.CallLog.Calls;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.text.format.DateUtils;
+import android.util.TypedValue;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
@@ -102,6 +107,8 @@ public class Sipdroid extends Activity implements OnDismissListener {
 	ImageView recentsTabIcon, keypadTabIcon;
 	TextView recentsTabLabel, keypadTabLabel;
 	ImageButton sipModeButton;
+	View keyDelButton;
+	ToneGenerator keypadToneGen;
 	final Handler statusHandler = new Handler();
 	final Runnable statusUpdater = new Runnable() {
 		public void run() {
@@ -587,6 +594,7 @@ public class Sipdroid extends Activity implements OnDismissListener {
 			hookKey(R.id.kstar, "*");
 			hookKey(R.id.kpound, "#");
 			View keyDel = findViewById(R.id.kdel);
+			keyDelButton = keyDel;
 			if (keyDel != null) {
 				keyDel.setOnClickListener(new View.OnClickListener() {
 					public void onClick(View v) {
@@ -604,6 +612,14 @@ public class Sipdroid extends Activity implements OnDismissListener {
 					}
 				});
 			}
+			sip_uri_box2.addTextChangedListener(new TextWatcher() {
+				public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+				public void onTextChanged(CharSequence s, int start, int before, int count) {}
+				public void afterTextChanged(Editable s) {
+					updateKeypadDisplayState(s == null ? 0 : s.length());
+				}
+			});
+			updateKeypadDisplayState(sip_uri_box2.getText().length());
 			if (sipModeButton != null) {
 				sipModeButton.setOnClickListener(new View.OnClickListener() {
 					public void onClick(View v) {
@@ -735,6 +751,10 @@ public class Sipdroid extends Activity implements OnDismissListener {
 	public void onPause() {
 		super.onPause();
 		statusHandler.removeCallbacks(statusUpdater);
+		if (keypadToneGen != null) {
+			keypadToneGen.release();
+			keypadToneGen = null;
+		}
 	}
 
 	private void switchTab(boolean showKeypad) {
@@ -792,12 +812,59 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		return result;
 	}
 
+	private void updateKeypadDisplayState(int len) {
+		if (keyDelButton != null) {
+			keyDelButton.setVisibility(len > 0 ? View.VISIBLE : View.INVISIBLE);
+		}
+		if (sip_uri_box2 != null) {
+			float sizeSp;
+			if (len <= 12) sizeSp = 36f;
+			else if (len <= 16) sizeSp = 30f;
+			else if (len <= 20) sizeSp = 25f;
+			else sizeSp = 21f;
+			sip_uri_box2.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
+		}
+	}
+
+	private void playKeypadTone(String value) {
+		try {
+			if (android.provider.Settings.System.getInt(getContentResolver(),
+					android.provider.Settings.System.DTMF_TONE_WHEN_DIALING, 1) != 1) {
+				return;
+			}
+			int tone = -1;
+			if (value.length() == 1) {
+				switch (value.charAt(0)) {
+				case '0': tone = ToneGenerator.TONE_DTMF_0; break;
+				case '1': tone = ToneGenerator.TONE_DTMF_1; break;
+				case '2': tone = ToneGenerator.TONE_DTMF_2; break;
+				case '3': tone = ToneGenerator.TONE_DTMF_3; break;
+				case '4': tone = ToneGenerator.TONE_DTMF_4; break;
+				case '5': tone = ToneGenerator.TONE_DTMF_5; break;
+				case '6': tone = ToneGenerator.TONE_DTMF_6; break;
+				case '7': tone = ToneGenerator.TONE_DTMF_7; break;
+				case '8': tone = ToneGenerator.TONE_DTMF_8; break;
+				case '9': tone = ToneGenerator.TONE_DTMF_9; break;
+				case '*': tone = ToneGenerator.TONE_DTMF_S; break;
+				case '#': tone = ToneGenerator.TONE_DTMF_P; break;
+				}
+			}
+			if (tone < 0) return;
+			if (keypadToneGen == null) {
+				keypadToneGen = new ToneGenerator(AudioManager.STREAM_DTMF, 35);
+			}
+			keypadToneGen.startTone(tone, 70);
+		} catch (Exception ignored) {
+		}
+	}
+
 	private void hookKey(int id, final String value) {
 		View v = findViewById(id);
 		if (v != null) {
 			v.setOnClickListener(new View.OnClickListener() {
 				public void onClick(View view) {
 					view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+					playKeypadTone(value);
 					sip_uri_box2.append(value);
 				}
 			});

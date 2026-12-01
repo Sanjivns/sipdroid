@@ -341,6 +341,7 @@
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_vec_backspace"
                             android:tint="@color/text_primary"
+                            android:visibility="invisible"
                             android:contentDescription="Delete" />
                     </FrameLayout>
                 </LinearLayout>

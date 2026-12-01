@@ -38,7 +38,7 @@
                     android:layout_height="wrap_content" />
             </LinearLayout>
 
-            <!-- Bottom area: RTP codec/stats + controls dock -->
+            <!-- Bottom area: RTP codec/stats + PenguinOS Liquid Glass controls -->
             <LinearLayout
                 android:id="@+id/incall_bottom_area"
                 android:layout_width="match_parent"
@@ -61,21 +61,21 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:layout_marginBottom="14dp"
+                    android:layout_marginBottom="18dp"
                     android:gravity="center_horizontal"
                     android:textColor="@color/text_muted"
                     android:textSize="11sp"
                     android:visibility="gone" />
 
-                <!-- Incoming Call Controls: Decline / Answer -->
+                <!-- Incoming Call Controls: Decline / Answer (PenguinOS 76dp circles) -->
                 <LinearLayout
                     android:id="@+id/incall_incoming_controls"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center"
                     android:orientation="horizontal"
-                    android:paddingBottom="40dp"
-                    android:paddingTop="8dp"
+                    android:paddingBottom="44dp"
+                    android:paddingTop="12dp"
                     android:visibility="gone">
 
                     <LinearLayout
@@ -86,12 +86,11 @@
 
                         <ImageButton
                             android:id="@+id/ctrl_decline"
-                            android:layout_width="68dp"
-                            android:layout_height="68dp"
+                            android:layout_width="76dp"
+                            android:layout_height="76dp"
                             android:background="@drawable/bg_end_button"
                             android:contentDescription="@string/menu_endCall"
-                            android:elevation="6dp"
-                            android:padding="19dp"
+                            android:padding="22dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_vec_call_end"
                             android:tint="#FFFFFF" />
@@ -113,12 +112,11 @@
 
                         <ImageButton
                             android:id="@+id/ctrl_answer"
-                            android:layout_width="68dp"
-                            android:layout_height="68dp"
+                            android:layout_width="76dp"
+                            android:layout_height="76dp"
                             android:background="@drawable/bg_call_button"
                             android:contentDescription="@string/menu_answer"
-                            android:elevation="6dp"
-                            android:padding="19dp"
+                            android:padding="22dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_vec_phone"
                             android:tint="#FFFFFF" />
@@ -129,21 +127,17 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Active / Dialing / Hold Controls Dock -->
+                <!-- Active / Dialing / Hold PenguinOS Liquid Glass Controls -->
                 <LinearLayout
                     android:id="@+id/incall_controls"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="16dp"
-                    android:layout_marginRight="16dp"
-                    android:layout_marginBottom="24dp"
-                    android:background="@drawable/bg_incall_dock"
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
-                    android:paddingLeft="12dp"
-                    android:paddingRight="12dp"
-                    android:paddingTop="20dp"
-                    android:paddingBottom="22dp">
+                    android:paddingLeft="18dp"
+                    android:paddingRight="18dp"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="40dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -160,11 +154,11 @@
 
                             <ImageButton
                                 android:id="@+id/ctrl_mute"
-                                android:layout_width="56dp"
-                                android:layout_height="56dp"
+                                android:layout_width="64dp"
+                                android:layout_height="64dp"
                                 android:background="@drawable/bg_incall_action"
                                 android:contentDescription="@string/menu_mute"
-                                android:padding="15dp"
+                                android:padding="18dp"
                                 android:scaleType="fitCenter"
                                 android:src="@drawable/ic_vec_mic_off"
                                 android:tint="@color/text_primary" />
@@ -183,11 +177,11 @@
 
                             <ImageButton
                                 android:id="@+id/ctrl_dialpad"
-                                android:layout_width="56dp"
-                                android:layout_height="56dp"
+                                android:layout_width="64dp"
+                                android:layout_height="64dp"
                                 android:background="@drawable/bg_incall_action"
                                 android:contentDescription="@string/keypad"
-                                android:padding="15dp"
+                                android:padding="18dp"
                                 android:scaleType="fitCenter"
                                 android:src="@drawable/ic_vec_keypad"
                                 android:tint="@color/text_primary" />
@@ -206,11 +200,11 @@
 
                             <ImageButton
                                 android:id="@+id/ctrl_speaker"
-                                android:layout_width="56dp"
-                                android:layout_height="56dp"
+                                android:layout_width="64dp"
+                                android:layout_height="64dp"
                                 android:background="@drawable/bg_incall_action"
                                 android:contentDescription="@string/menu_speaker"
-                                android:padding="15dp"
+                                android:padding="18dp"
                                 android:scaleType="fitCenter"
                                 android:src="@drawable/ic_vec_speaker"
                                 android:tint="@color/text_primary" />
@@ -218,6 +212,31 @@
                             <TextView
                                 style="@style/Widget.Sipdroid.InCallActionLabel"
                                 android:text="@string/menu_speaker" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/ctrl_bluetooth_container"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <ImageButton
+                                android:id="@+id/ctrl_bluetooth"
+                                android:layout_width="64dp"
+                                android:layout_height="64dp"
+                                android:background="@drawable/bg_incall_action"
+                                android:contentDescription="@string/menu_bluetooth"
+                                android:padding="18dp"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/ic_vec_bluetooth"
+                                android:tint="@color/text_primary" />
+
+                            <TextView
+                                style="@style/Widget.Sipdroid.InCallActionLabel"
+                                android:text="@string/menu_bluetooth" />
                         </LinearLayout>
 
                         <LinearLayout
@@ -229,11 +248,11 @@
 
                             <ImageButton
                                 android:id="@+id/ctrl_hold"
-                                android:layout_width="56dp"
-                                android:layout_height="56dp"
+                                android:layout_width="64dp"
+                                android:layout_height="64dp"
                                 android:background="@drawable/bg_incall_action"
                                 android:contentDescription="@string/menu_hold"
-                                android:padding="15dp"
+                                android:padding="18dp"
                                 android:scaleType="fitCenter"
                                 android:src="@drawable/ic_vec_pause"
                                 android:tint="@color/text_primary" />
@@ -246,13 +265,12 @@
 
                     <ImageButton
                         android:id="@+id/ctrl_end"
-                        android:layout_width="68dp"
-                        android:layout_height="68dp"
-                        android:layout_marginTop="22dp"
+                        android:layout_width="76dp"
+                        android:layout_height="76dp"
+                        android:layout_marginTop="28dp"
                         android:background="@drawable/bg_end_button"
                         android:contentDescription="@string/menu_endCall"
-                        android:elevation="6dp"
-                        android:padding="19dp"
+                        android:padding="22dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_vec_call_end"
                         android:tint="#FFFFFF" />
@@ -264,12 +282,12 @@
 
     </FrameLayout>
 
-    <!-- Sleek bottom-sheet DTMF Keypad Overlay -->
+    <!-- PenguinOS Liquid Glass DTMF Keypad Overlay -->
     <FrameLayout
         android:id="@+id/dtmf_overlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#8806080D"
+        android:background="#99000000"
         android:clickable="true"
         android:focusable="true"
         android:visibility="gone">
