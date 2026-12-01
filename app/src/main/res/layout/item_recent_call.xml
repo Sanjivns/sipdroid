@@ -101,16 +101,16 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Quick call button -->
+    <!-- Quick call button (48dp Material touch target) -->
     <ImageButton
         android:id="@+id/recent_call_btn"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="@drawable/bg_quick_call"
-        android:padding="10dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@drawable/bg_icon_button"
+        android:padding="13dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_vec_phone"
-        android:tint="@color/accent_call"
+        android:tint="@color/text_secondary"
         android:focusable="false"
         android:focusableInTouchMode="false"
         android:contentDescription="@string/menu_call" />

@@ -97,7 +97,6 @@ public class Sipdroid extends Activity implements OnDismissListener {
 	ImageView statusDot;
 	View statusPill;
 	TextView statusText;
-	TextView accountSubtitle;
 	View recentsPanel, keypadPanel;
 	View recentsTabPill, keypadTabPill;
 	ImageView recentsTabIcon, keypadTabIcon;
@@ -491,7 +490,6 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		statusDot = (ImageView) findViewById(R.id.status_dot);
 		statusPill = findViewById(R.id.status_pill);
 		statusText = (TextView) findViewById(R.id.status_text);
-		accountSubtitle = (TextView) findViewById(R.id.account_subtitle);
 		sip_uri_box = (AutoCompleteTextView) findViewById(R.id.txt_callee);
 		sip_uri_box2 = (AutoCompleteTextView) findViewById(R.id.txt_callee2);
 		if (Build.VERSION.SDK_INT >= 21) {
@@ -613,11 +611,11 @@ public class Sipdroid extends Activity implements OnDismissListener {
 						sip_uri_box.setVisibility(showSip ? View.VISIBLE : View.GONE);
 						InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
 						if (showSip) {
-							sipModeButton.setColorFilter(0xFF5B8CFF, PorterDuff.Mode.SRC_IN);
+							sipModeButton.setColorFilter(getResources().getColor(R.color.accent_blue), PorterDuff.Mode.SRC_IN);
 							sip_uri_box.requestFocus();
 							if (imm != null) imm.showSoftInput(sip_uri_box, InputMethodManager.SHOW_IMPLICIT);
 						} else {
-							sipModeButton.setColorFilter(0xFF9AA6BC, PorterDuff.Mode.SRC_IN);
+							sipModeButton.setColorFilter(getResources().getColor(R.color.text_secondary), PorterDuff.Mode.SRC_IN);
 							if (imm != null) imm.hideSoftInputFromWindow(sip_uri_box.getWindowToken(), 0);
 						}
 					}
@@ -749,9 +747,9 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		if (keypadTabPill != null) {
 			keypadTabPill.setBackgroundResource(showKeypad ? R.drawable.bg_tab_selected : 0);
 		}
-		int activeIcon = 0xFF5B8CFF;
-		int muted = 0xFF667289;
-		int activeLabel = 0xFFF4F6FA;
+		int activeIcon = getResources().getColor(R.color.on_accent_container);
+		int muted = getResources().getColor(R.color.text_muted);
+		int activeLabel = getResources().getColor(R.color.text_primary);
 		if (recentsTabIcon != null) recentsTabIcon.setColorFilter(showKeypad ? muted : activeIcon, PorterDuff.Mode.SRC_IN);
 		if (keypadTabIcon != null) keypadTabIcon.setColorFilter(showKeypad ? activeIcon : muted, PorterDuff.Mode.SRC_IN);
 		if (recentsTabLabel != null) recentsTabLabel.setTextColor(showKeypad ? muted : activeLabel);
@@ -777,17 +775,6 @@ public class Sipdroid extends Activity implements OnDismissListener {
 		if (statusText != null) {
 			statusText.setText(registered ? "Online" : "Offline");
 			statusText.setTextColor(registered ? 0xFF34D399 : 0xFFF87171);
-		}
-		if (accountSubtitle != null) {
-			SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
-			String user = sp.getString(Settings.PREF_USERNAME, "");
-			String server = sp.getString(Settings.PREF_SERVER, "");
-			if (user != null && user.length() > 0 && server != null && server.length() > 0) {
-				accountSubtitle.setText(user + "@" + server);
-				accountSubtitle.setVisibility(View.VISIBLE);
-			} else {
-				accountSubtitle.setVisibility(View.GONE);
-			}
 		}
 	}
 

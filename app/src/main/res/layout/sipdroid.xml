@@ -20,71 +20,54 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    style="@style/Text.Sipdroid.Title"
-                    android:text="@string/app_name" />
-
-                <LinearLayout
-                    android:id="@+id/status_pill"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="10dp"
-                    android:background="@drawable/bg_status_offline"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingLeft="8dp"
-                    android:paddingRight="9dp"
-                    android:paddingTop="3dp"
-                    android:paddingBottom="3dp">
-
-                    <ImageView
-                        android:id="@+id/status_dot"
-                        android:layout_width="7dp"
-                        android:layout_height="7dp"
-                        android:background="@drawable/dot_red"
-                        android:contentDescription="@null" />
-
-                    <TextView
-                        android:id="@+id/status_text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginLeft="5dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Offline"
-                        android:textColor="@color/incall_textEnded"
-                        android:textSize="11sp" />
-                </LinearLayout>
-            </LinearLayout>
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
 
             <TextView
-                android:id="@+id/account_subtitle"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/text_muted"
-                android:textSize="12sp"
-                android:visibility="gone" />
+                style="@style/Text.Sipdroid.Title"
+                android:text="@string/app_name" />
+
+            <LinearLayout
+                android:id="@+id/status_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="10dp"
+                android:background="@drawable/bg_status_offline"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="8dp"
+                android:paddingRight="9dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp">
+
+                <ImageView
+                    android:id="@+id/status_dot"
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:background="@drawable/dot_red"
+                    android:contentDescription="@null" />
+
+                <TextView
+                    android:id="@+id/status_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="5dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="Offline"
+                    android:textColor="@color/incall_textEnded"
+                    android:textSize="11sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <ImageButton
             android:id="@+id/settings_button"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginLeft="8dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginLeft="4dp"
             android:background="@drawable/bg_icon_button"
-            android:padding="10dp"
+            android:padding="13dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_vec_settings"
             android:tint="@color/text_secondary"
@@ -92,11 +75,11 @@
 
         <ImageButton
             android:id="@+id/exit_button"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginLeft="8dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginLeft="4dp"
             android:background="@drawable/bg_icon_button"
-            android:padding="10dp"
+            android:padding="13dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_vec_power"
             android:tint="@color/text_secondary"
@@ -197,9 +180,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
-                android:gravity="bottom|center_horizontal"
+                android:gravity="center"
                 android:orientation="vertical"
-                android:paddingBottom="12dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <org.sipdroid.sipua.ui.InstantAutoCompleteTextView
                     android:id="@+id/txt_callee2"
@@ -210,7 +194,7 @@
                     android:gravity="center"
                     android:fontFamily="sans-serif-light"
                     android:textColor="@color/text_primary"
-                    android:textColorHint="#3A4458"
+                    android:textColorHint="@color/text_muted"
                     android:textSize="32sp"
                     android:text=""
                     android:singleLine="true"
@@ -341,7 +325,6 @@
                         android:layout_height="68dp"
                         android:layout_gravity="center"
                         android:background="@drawable/bg_call_button"
-                        android:elevation="6dp"
                         android:padding="19dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_vec_phone"
@@ -369,15 +352,17 @@
         </LinearLayout>
     </FrameLayout>
 
-    <!-- Bottom Navigation Bar -->
+    <!-- Material 3 Navigation Bar -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="66dp"
+        android:layout_height="76dp"
         android:background="@drawable/bg_bottom_nav"
         android:gravity="center"
         android:orientation="horizontal"
         android:paddingLeft="24dp"
-        android:paddingRight="24dp">
+        android:paddingRight="24dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp">
 
         <LinearLayout
             android:id="@+id/recents_tab"
@@ -397,11 +382,11 @@
 
                 <ImageView
                     android:id="@+id/recents_tab_icon"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_vec_recents"
-                    android:tint="@color/accent_blue"
+                    android:tint="@color/on_accent_container"
                     android:contentDescription="@null" />
             </FrameLayout>
 
@@ -409,11 +394,11 @@
                 android:id="@+id/recents_tab_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="4dp"
                 android:fontFamily="sans-serif-medium"
                 android:text="@string/recent"
                 android:textColor="@color/text_primary"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -433,8 +418,8 @@
 
                 <ImageView
                     android:id="@+id/keypad_tab_icon"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_vec_keypad"
                     android:tint="@color/text_muted"
@@ -445,11 +430,11 @@
                 android:id="@+id/keypad_tab_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="4dp"
                 android:fontFamily="sans-serif-medium"
                 android:text="@string/keypad"
                 android:textColor="@color/text_muted"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 

@@ -31,6 +31,7 @@ import org.zoolu.sip.provider.SipStack;
 import android.Manifest;
 import android.annotation.TargetApi;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -38,18 +39,19 @@ import android.content.DialogInterface.OnClickListener;
 import android.content.SharedPreferences.Editor;
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener;
 import android.content.pm.PackageManager;
-import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
-import android.preference.CheckBoxPreference;
 import android.preference.ListPreference;
 import android.preference.Preference;
 import android.preference.PreferenceActivity;
 import android.preference.PreferenceManager;
+import android.preference.PreferenceScreen;
+import android.preference.TwoStatePreference;
 import org.sipdroid.sipua.DebugLog;
 import android.text.InputType;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.Toast;
@@ -270,14 +272,7 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
 			getActionBar().setDisplayHomeAsUpEnabled(true);
 			getActionBar().setDisplayShowHomeEnabled(false);
 		}
-		ListView lv = getListView();
-		if (lv != null) {
-			lv.setDivider(new ColorDrawable(0x14FFFFFF));
-			lv.setDividerHeight(1);
-			int pad = (int) (4 * getResources().getDisplayMetrics().density);
-			lv.setPadding(pad, pad, pad, pad);
-			lv.setClipToPadding(false);
-		}
+		stylePreferenceList(getListView());
 		Preference dbgShare = getPreferenceScreen().findPreference("debug_share");
 		if (dbgShare != null)
 			dbgShare.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
@@ -323,6 +318,35 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
 		}
 	}
 	
+	void stylePreferenceList(ListView lv) {
+		if (lv == null) return;
+		lv.setDivider(null);
+		lv.setDividerHeight(0);
+		lv.setSelector(android.R.color.transparent);
+		lv.setBackgroundColor(getResources().getColor(R.color.bg_canvas));
+		float d = getResources().getDisplayMetrics().density;
+		lv.setPadding(0, (int) (6 * d), 0, (int) (24 * d));
+		lv.setClipToPadding(false);
+	}
+
+	@Override
+	public boolean onPreferenceTreeClick(PreferenceScreen preferenceScreen, Preference preference) {
+		boolean handled = super.onPreferenceTreeClick(preferenceScreen, preference);
+		if (preference instanceof PreferenceScreen) {
+			Dialog d = ((PreferenceScreen) preference).getDialog();
+			if (d != null) {
+				if (d.getWindow() != null) {
+					d.getWindow().setBackgroundDrawableResource(R.color.bg_canvas);
+				}
+				View list = d.findViewById(android.R.id.list);
+				if (list instanceof ListView) {
+					stylePreferenceList((ListView) list);
+				}
+			}
+		}
+		return handled;
+	}
+
 	void openNotificationSettings() {
 		try {
 			Intent i;
@@ -356,8 +380,8 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
 		for (int i = 0; i < SipdroidEngine.LINES; i++) {
 			String j = (i!=0?""+i:"");
 			if (settings.getString(PREF_SERVER+j, "").equals("")) {
-				CheckBoxPreference cb = (CheckBoxPreference) getPreferenceScreen().findPreference(PREF_WLAN+j);
-				cb.setChecked(true);
+				TwoStatePreference cb = (TwoStatePreference) getPreferenceScreen().findPreference(PREF_WLAN+j);
+				if (cb != null) cb.setChecked(true);
 				Editor edit = settings.edit();
 
 				edit.putString(PREF_PORT+j, "5061");
@@ -379,8 +403,8 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
 		}
 
 		if (! settings.contains(PREF_MWI_ENABLED)) {
-			CheckBoxPreference cb = (CheckBoxPreference) getPreferenceScreen().findPreference(PREF_MWI_ENABLED);
-			cb.setChecked(true);
+			TwoStatePreference cb = (TwoStatePreference) getPreferenceScreen().findPreference(PREF_MWI_ENABLED);
+			if (cb != null) cb.setChecked(true);
 		}
 
 		settings.registerOnSharedPreferenceChangeListener(this);
@@ -614,7 +638,7 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
         	Receiver.engine(this).updateDNS();
         	Checkin.checkin(false);
         } else if (sharedPreferences.getBoolean(PREF_CALLBACK, DEFAULT_CALLBACK) && sharedPreferences.getBoolean(PREF_CALLTHRU, DEFAULT_CALLTHRU)) {
-    		CheckBoxPreference cb = (CheckBoxPreference) getPreferenceScreen().findPreference(key.equals(PREF_CALLBACK) ? PREF_CALLTHRU : PREF_CALLBACK);
+    		TwoStatePreference cb = (TwoStatePreference) getPreferenceScreen().findPreference(key.equals(PREF_CALLBACK) ? PREF_CALLTHRU : PREF_CALLBACK);
     		if (cb != null) cb.setChecked(false);
 	    } else if (key.startsWith(PREF_WLAN) ||
         			key.startsWith(PREF_3G) ||
@@ -676,7 +700,18 @@ public class Settings extends PreferenceActivity implements OnSharedPreferenceCh
 	    	getPreferenceScreen().findPreference(PREF_PORT+j).setSummary(settings.getString(PREF_PORT+j, DEFAULT_PORT));
 	    	getPreferenceScreen().findPreference(PREF_PROTOCOL+j).setSummary(settings.getString(PREF_PROTOCOL+j,
 	    		settings.getString(PREF_SERVER+j, DEFAULT_SERVER).equals(DEFAULT_SERVER) ? "tcp" : "udp").toUpperCase());
-	    	getPreferenceScreen().findPreference(PREF_ACCOUNT+j).setSummary(username.equals("")||server.equals("")?getResources().getString(R.string.settings_line)+" "+(i+1):username+"@"+server);
+	    	String acctSummary;
+	    	if (username.equals("") || server.equals("")) {
+	    		acctSummary = "Not configured";
+	    	} else {
+	    		boolean reg = false;
+	    		try {
+	    			reg = Receiver.engine(this).isRegistered(i);
+	    		} catch (Exception ignored) {
+	    		}
+	    		acctSummary = reg ? "Connected" : "Configured";
+	    	}
+	    	getPreferenceScreen().findPreference(PREF_ACCOUNT+j).setSummary(acctSummary);
        	}
        	
     	getPreferenceScreen().findPreference(PREF_SEARCH).setSummary(settings.getString(PREF_SEARCH, DEFAULT_SEARCH)); 

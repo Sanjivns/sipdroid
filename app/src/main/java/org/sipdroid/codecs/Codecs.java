@@ -149,8 +149,13 @@ public class Codecs {
 		Resources r = cx.getResources();
 		ps.setOrderingAsAdded(true);
 
-		for(Codec c : codecs) {
+		for (int idx = 0; idx < codecs.size(); idx++) {
+			Codec c = codecs.elementAt(idx);
 			ListPreference l = new ListPreference(cx);
+			if (codecs.size() == 1) l.setLayoutResource(R.layout.pref_group_single);
+			else if (idx == 0) l.setLayoutResource(R.layout.pref_group_top);
+			else if (idx == codecs.size() - 1) l.setLayoutResource(R.layout.pref_group_bot);
+			else l.setLayoutResource(R.layout.pref_group_mid);
 			l.setEntries(r.getStringArray(R.array.compression_display_values));
 			l.setEntryValues(r.getStringArray(R.array.compression_values));
 			l.setKey(c.key());
@@ -315,8 +320,12 @@ public class Codecs {
 				getActionBar().setDisplayShowHomeEnabled(false);
 			}
 			if (getListView() != null) {
-				getListView().setDivider(new android.graphics.drawable.ColorDrawable(0x14FFFFFF));
-				getListView().setDividerHeight(1);
+				getListView().setDivider(null);
+				getListView().setDividerHeight(0);
+				getListView().setSelector(android.R.color.transparent);
+				float d = getResources().getDisplayMetrics().density;
+				getListView().setPadding(0, (int) (12 * d), 0, (int) (24 * d));
+				getListView().setClipToPadding(false);
 			}
 
 			// for long-press gesture on a profile preference

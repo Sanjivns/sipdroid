@@ -8,7 +8,7 @@
         <item name="android:colorBackground">@color/bg_canvas</item>
         <item name="android:colorPrimary">@color/bg_canvas</item>
         <item name="android:colorPrimaryDark">@color/bg_canvas</item>
-        <item name="android:colorAccent">@color/accent_call</item>
+        <item name="android:colorAccent">@color/accent_blue</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:statusBarColor">@color/bg_canvas</item>
@@ -25,7 +25,7 @@
 
     <style name="Theme.Sipdroid.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:colorPrimary">@color/surface_card</item>
-        <item name="android:colorAccent">@color/accent_call</item>
+        <item name="android:colorAccent">@color/accent_blue</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
     </style>
