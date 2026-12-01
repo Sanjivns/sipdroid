@@ -172,18 +172,21 @@ public class RtpStreamReceiver extends Thread {
 	
 	public static synchronized void ringback(boolean ringback) {
 		if (ringback && ringbackPlayer == null) {
-			ringbackPlayer = new ToneGenerator(stream(),(int)(ToneGenerator.MAX_VOLUME*2*org.sipdroid.sipua.ui.Settings.getEarGain()));
+			int toneVol = speakermode == AudioManager.MODE_NORMAL
+					? 45
+					: Math.min(70, Math.max(25, (int)(ToneGenerator.MAX_VOLUME * 1.4f * org.sipdroid.sipua.ui.Settings.getEarGain())));
+			ringbackPlayer = new ToneGenerator(stream(), toneVol);
 			AudioManager am = (AudioManager) Receiver.mContext.getSystemService(
                     Context.AUDIO_SERVICE);
 			oldvol = am.getStreamVolume(AudioManager.STREAM_MUSIC);
 			setMode(speakermode);
 			enableBluetooth(PreferenceManager.getDefaultSharedPreferences(Receiver.mContext).getBoolean(org.sipdroid.sipua.ui.Settings.PREF_BLUETOOTH,
 					org.sipdroid.sipua.ui.Settings.DEFAULT_BLUETOOTH));
+			int defaultVol = speakermode == AudioManager.MODE_NORMAL
+					? am.getStreamMaxVolume(stream()) * 3 / 5
+					: am.getStreamMaxVolume(stream()) * 3 / 4;
 			am.setStreamVolume(stream(),
-					PreferenceManager.getDefaultSharedPreferences(Receiver.mContext).getInt("volume"+speakermode, 
-					am.getStreamMaxVolume(stream())*
-					(speakermode == AudioManager.MODE_NORMAL?4:3)/4
-					),0);
+					PreferenceManager.getDefaultSharedPreferences(Receiver.mContext).getInt("volume"+speakermode, defaultVol), 0);
 			ringbackPlayer.startTone(ToneGenerator.TONE_SUP_RINGTONE);
 		} else if (!ringback && ringbackPlayer != null) {
 			ringbackPlayer.stopTone();
@@ -213,15 +216,6 @@ public class RtpStreamReceiver extends Thread {
 			if (s < sm) sm = s;
 			if (s > smin) nearend = 6000*mu/5;
 			else if (nearend > 0) nearend--;
-		}
-		for (i = 0; i < len; i++) {
-			j = lin[i+off];
-			if (j > 6550)
-				lin[i+off] = 6550*5;
-			else if (j < -6550)
-				lin[i+off] = -6550*5;
-			else
-				lin[i+off] = (short)(j*5);
 		}
 		r = (double)len/(100000*mu);
 		if (sm > 2*smin || sm < smin/2)

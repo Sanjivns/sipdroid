@@ -18,8 +18,8 @@ public class SettingsNew {
 			if (!(Boolean)m.invoke(pm,packageName)) {
 			    intent.setAction("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
 			    intent.setData(Uri.parse("package:" + packageName));
+			    context.startActivity(intent);
 			}
-			context.startActivity(intent);
 		} catch (Exception e) {
 			e.printStackTrace();
 		}
