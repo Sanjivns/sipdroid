@@ -1,0 +1,33 @@
+[package]
+name = "sip-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Small dependency-light SIP/RTP engine for the Sipdroid Android client"
+
+[lib]
+name = "sip_core"
+path = "src/lib.rs"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+log = "0.4"
+md5 = "0.7"
+rand = "0.8"
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "time", "sync"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+android_logger = "0.14"
+
+[lints.cargo]
+# tokio is used by the phase 2 UDP/TCP transport, not by the phase 1 state
+# machine. Keep the dependency (and its exact feature set) pinned now.
+unused_dependencies = "allow"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

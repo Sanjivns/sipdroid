@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 // Release signing: use a keystore from the environment/CI if present,
 // otherwise fall back to the debug key so CI can still produce an APK.
@@ -13,7 +14,7 @@ android {
 
     defaultConfig {
         applicationId "org.sipdroid.sipua"
-        minSdk 21
+        minSdk 26
         targetSdk 35
         versionCode 148
         versionName "7.1"
@@ -47,9 +48,17 @@ android {
         targetCompatibility JavaVersion.VERSION_1_8
     }
 
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+
     lint {
         checkReleaseBuilds false
         abortOnError false
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     externalNativeBuild {

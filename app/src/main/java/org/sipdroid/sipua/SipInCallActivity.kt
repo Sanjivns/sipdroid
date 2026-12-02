@@ -1,0 +1,219 @@
+package org.sipdroid.sipua
+
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.WindowManager
+import android.widget.Chronometer
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/**
+ * PenguinOS Liquid Glass in-call screen. Caller information and controls are
+ * driven entirely by [SipCallController] callbacks.
+ */
+class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
+
+    private lateinit var incomingControls: View
+    private lateinit var activeControls: View
+    private lateinit var dtmfOverlay: View
+    private lateinit var dtmfDigits: EditText
+    private lateinit var bluetoothContainer: View
+    private lateinit var avatarBackground: FrameLayout
+    private lateinit var avatarText: TextView
+    private lateinit var callerName: TextView
+    private lateinit var callerNumber: TextView
+    private lateinit var callerState: TextView
+    private lateinit var chronometer: Chronometer
+
+    private var muted = false
+    private var held = false
+    private var bluetooth = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_sip_incall)
+        bindViews()
+        SipCallController.initialize(this)
+        wireControls()
+        render(
+            SipCallController.currentCallState(),
+            SipCallController.currentRemoteUri(),
+            SipCallController.currentDisplayName(),
+            SipCallController.currentDetail(),
+        )
+    }
+
+    private fun bindViews() {
+        incomingControls = findViewById(R.id.incall_incoming_controls)
+        activeControls = findViewById(R.id.incall_controls)
+        dtmfOverlay = findViewById(R.id.dtmf_overlay)
+        dtmfDigits = findViewById(R.id.digits)
+        bluetoothContainer = findViewById(R.id.ctrl_bluetooth_container)
+        avatarBackground = findViewById(R.id.caller_avatar)
+        avatarText = findViewById(R.id.caller_avatar_text)
+        callerName = findViewById(R.id.caller_name)
+        callerNumber = findViewById(R.id.caller_number)
+        callerState = findViewById(R.id.caller_state)
+        chronometer = findViewById(R.id.call_chronometer)
+        dtmfDigits.isFocusable = false
+    }
+
+    private fun wireControls() {
+        findViewById<ImageButton>(R.id.ctrl_answer).setOnClickListener {
+            SipCallController.answer()
+        }
+        findViewById<ImageButton>(R.id.ctrl_decline).setOnClickListener {
+            SipCallController.hangup()
+        }
+        findViewById<ImageButton>(R.id.ctrl_end).setOnClickListener {
+            SipCallController.hangup()
+        }
+        findViewById<ImageButton>(R.id.ctrl_mute).setOnClickListener {
+            muted = !muted
+            SipCallController.setMuted(muted)
+            setToggle(findViewById(R.id.ctrl_mute), muted)
+        }
+        findViewById<ImageButton>(R.id.ctrl_speaker).setOnClickListener {
+            val on = !SipCallController.isSpeakerOn()
+            SipCallController.setSpeaker(on)
+            setToggle(findViewById(R.id.ctrl_speaker), on)
+        }
+        findViewById<ImageButton>(R.id.ctrl_hold).setOnClickListener {
+            held = !held
+            SipCallController.setHeld(held)
+            setToggle(findViewById(R.id.ctrl_hold), held)
+        }
+        findViewById<ImageButton>(R.id.ctrl_bluetooth).setOnClickListener {
+            bluetooth = !bluetooth
+            SipCallController.setBluetooth(bluetooth)
+            setToggle(findViewById(R.id.ctrl_bluetooth), bluetooth)
+            if (!bluetooth) {
+                setToggle(findViewById(R.id.ctrl_speaker), SipCallController.isSpeakerOn())
+            }
+        }
+        findViewById<ImageButton>(R.id.ctrl_dialpad).setOnClickListener {
+            dtmfOverlay.visibility = View.VISIBLE
+        }
+        findViewById<ImageButton>(R.id.dtmf_close).setOnClickListener {
+            dtmfOverlay.visibility = View.GONE
+        }
+        wireDtmfKeys()
+    }
+
+    private fun wireDtmfKeys() {
+        val digits = mapOf(
+            R.id.one to "1", R.id.two to "2", R.id.three to "3",
+            R.id.four to "4", R.id.five to "5", R.id.six to "6",
+            R.id.seven to "7", R.id.eight to "8", R.id.nine to "9",
+            R.id.star to "*", R.id.zero to "0", R.id.pound to "#",
+        )
+        for ((id, digit) in digits) {
+            findViewById<View>(id).setOnClickListener {
+                SipCallController.sendDtmf(digit[0])
+                dtmfDigits.text.append(digit)
+            }
+        }
+    }
+
+    private fun render(state: Int, uri: String, name: String, detail: String) {
+        if (state == SipCallController.STATE_IDLE) {
+            finish()
+            return
+        }
+        val label = name.ifBlank { uri }
+        callerName.text = label
+        callerNumber.text = if (name.isNotBlank() && uri.isNotBlank()) uri else ""
+        avatarText.text = SipRecents.initial(label)
+        (avatarBackground.background as? android.graphics.drawable.GradientDrawable)?.let {
+            it.setColor(SipRecents.avatarColor(label))
+        }
+        val incoming = state == SipCallController.STATE_INCOMING
+        incomingControls.visibility = if (incoming) View.VISIBLE else View.GONE
+        activeControls.visibility = if (incoming) View.GONE else View.VISIBLE
+        when (state) {
+            SipCallController.STATE_INCOMING -> {
+                callerState.text = "Incoming call"
+                callerState.setTextColor(getColor(R.color.accent_blue))
+                stopChronometer()
+            }
+            SipCallController.STATE_DIALING -> {
+                callerState.text = detail.ifBlank { "Calling" }
+                callerState.setTextColor(getColor(R.color.text_secondary))
+                stopChronometer()
+            }
+            SipCallController.STATE_RINGING -> {
+                callerState.text = detail.ifBlank { "Ringing" }
+                callerState.setTextColor(getColor(R.color.text_secondary))
+                stopChronometer()
+            }
+            SipCallController.STATE_HOLD -> {
+                callerState.text = "On hold"
+                callerState.setTextColor(getColor(R.color.incall_textOnHold))
+                stopChronometer()
+            }
+            else -> {
+                callerState.text = "Connected"
+                callerState.setTextColor(getColor(R.color.incall_textConnected))
+                startChronometer()
+            }
+        }
+        if (state != SipCallController.STATE_IDLE) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        held = state == SipCallController.STATE_HOLD
+        setToggle(findViewById(R.id.ctrl_hold), held)
+    }
+
+    private fun startChronometer() {
+        if (chronometer.visibility != View.VISIBLE) {
+            chronometer.base = SystemClock.elapsedRealtime()
+            chronometer.start()
+            chronometer.visibility = View.VISIBLE
+        }
+    }
+
+    private fun stopChronometer() {
+        chronometer.stop()
+        chronometer.visibility = View.GONE
+    }
+
+    private fun setToggle(button: View, active: Boolean) {
+        button.isSelected = active
+        val tint = if (active) Color.BLACK else getColor(R.color.text_primary)
+        (button as? ImageButton)?.imageTintList = ColorStateList.valueOf(tint)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        SipCallController.addListener(this)
+        bluetoothContainer.visibility = if (SipCallController.hasBluetooth()) View.VISIBLE else View.GONE
+        setToggle(findViewById(R.id.ctrl_speaker), SipCallController.isSpeakerOn())
+    }
+
+    override fun onStop() {
+        SipCallController.removeListener(this)
+        super.onStop()
+    }
+
+    override fun onRegistrationState(registered: Boolean, reason: String) {
+    }
+
+    override fun onCallState(state: Int, uri: String, name: String, detail: String) {
+        runOnUiThread { render(state, uri, name, detail) }
+    }
+
+    override fun onMediaActive(active: Boolean, sampleRate: Int) {
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onBackPressed() {
+        moveTaskToBack(true)
+    }
+}

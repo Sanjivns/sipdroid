@@ -1,0 +1,304 @@
+package org.sipdroid.sipua
+
+import android.content.Context
+import android.util.Log
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+
+/**
+ * App-side owner of the Rust engine. It is the single [SipCallbacks]
+ * implementation, keeps the foreground service and audio engine in sync with
+ * the call state, and exposes a small listener API for the UI.
+ *
+ * Callbacks arrive on Rust worker threads; listeners that touch views must
+ * post to the main looper themselves.
+ */
+object SipCallController : SipCallbacks {
+
+    interface Listener {
+        fun onRegistrationState(registered: Boolean, reason: String)
+
+        fun onCallState(state: Int, remoteUri: String, displayName: String, detail: String)
+
+        fun onMediaActive(active: Boolean, sampleRate: Int)
+    }
+
+    const val STATE_IDLE = 0
+    const val STATE_INCOMING = 1
+    const val STATE_DIALING = 2
+    const val STATE_RINGING = 3
+    const val STATE_ACTIVE = 4
+    const val STATE_HOLD = 5
+
+    private const val PREFS = "sipdroid_native"
+    private const val KEY_STATUS = "status_notification"
+    private const val KEY_USER = "username"
+    private const val KEY_PASSWORD = "password"
+    private const val KEY_SERVER = "server"
+    private const val KEY_PORT = "port"
+    private const val KEY_TRANSPORT = "transport"
+
+    private val listeners = CopyOnWriteArrayList<Listener>()
+    private val executor = Executors.newSingleThreadExecutor { Thread(it, "sip-config") }
+
+    @Volatile
+    private var appContext: Context? = null
+
+    @Volatile
+    private var audio: SipAudioEngine? = null
+
+    @Volatile
+    private var initialized = false
+
+    @Volatile
+    private var configured = false
+
+    @Volatile
+    private var registered = false
+
+    @Volatile
+    private var registrationReason = ""
+
+    @Volatile
+    private var callState = STATE_IDLE
+
+    @Volatile
+    private var mediaActive = false
+
+    @Volatile
+    private var remoteUri = ""
+
+    @Volatile
+    private var displayName = ""
+
+    @Volatile
+    private var lastDetail = ""
+
+    @Volatile
+    private var speakerOn = false
+
+    fun initialize(context: Context) {
+        synchronized(this) {
+            if (initialized) return
+            val application = context.applicationContext
+            appContext = application
+            audio = SipAudioEngine(application)
+            SipNative.init(this)
+            initialized = true
+        }
+    }
+
+    fun configure(
+        context: Context,
+        username: String,
+        password: String,
+        server: String,
+        port: Int,
+        transport: String,
+    ) {
+        initialize(context)
+        val application = appContext ?: return
+        saveConfig(application, username, password, server, port, transport)
+        configured = true
+        executor.execute {
+            SipNative.configureAndRegister(username, password, server, port, transport)
+            SipNetworkMonitor.start(application)
+        }
+    }
+
+    /** Re-registers from the saved account. Returns false when none is saved. */
+    fun register(context: Context): Boolean {
+        val config = loadConfig(context) ?: return false
+        configure(
+            context,
+            config.username,
+            config.password,
+            config.server,
+            config.port,
+            config.transport,
+        )
+        return true
+    }
+
+    fun unregister() {
+        SipNative.unregister()
+        SipNetworkMonitor.stop()
+        registered = false
+        updateService()
+    }
+
+    fun placeCall(target: String): Boolean = configured && SipNative.placeCall(target)
+
+    fun answer() {
+        SipNative.answerCall()
+    }
+
+    fun hangup() {
+        SipNative.hangupCall()
+    }
+
+    fun setMuted(muted: Boolean) {
+        audio?.setMuted(muted)
+    }
+
+    fun setHeld(held: Boolean) {
+        SipNative.setHeld(held)
+    }
+
+    fun sendDtmf(digit: Char) {
+        SipNative.sendDtmf(digit)
+    }
+
+    fun setSpeaker(on: Boolean) {
+        speakerOn = on
+        if (on) audio?.setBluetooth(false)
+        audio?.setSpeaker(on)
+    }
+
+    fun isSpeakerOn(): Boolean = speakerOn
+
+    fun setBluetooth(on: Boolean) {
+        if (on) speakerOn = false
+        audio?.setSpeaker(speakerOn)
+        audio?.setBluetooth(on)
+    }
+
+    fun hasBluetooth(): Boolean = audio?.hasBluetoothHeadset() ?: false
+
+    fun onNetworkChanged() {
+        SipNative.onNetworkChanged()
+    }
+
+    fun isRegistered(): Boolean = registered
+
+    fun isConfigured(): Boolean = configured
+
+    fun registrationReason(): String = registrationReason
+
+    fun currentCallState(): Int = callState
+
+    fun currentRemoteUri(): String = remoteUri
+
+    fun currentDisplayName(): String = displayName
+
+    fun currentDetail(): String = lastDetail
+
+    fun isMediaActive(): Boolean = mediaActive
+
+    fun addListener(listener: Listener) {
+        listeners.addIfAbsent(listener)
+    }
+
+    fun removeListener(listener: Listener) {
+        listeners.remove(listener)
+    }
+
+    fun statusNotificationsEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_STATUS, true)
+
+    fun setStatusNotificationsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_STATUS, enabled)
+            .apply()
+        updateService()
+    }
+
+    override fun onRegistrationState(isRegistered: Boolean, reason: String) {
+        registered = isRegistered
+        registrationReason = reason
+        for (listener in listeners) {
+            listener.onRegistrationState(isRegistered, reason)
+        }
+        updateService()
+    }
+
+    override fun onCallState(state: Int, uri: String, name: String, detail: String) {
+        callState = state
+        remoteUri = uri
+        displayName = name
+        lastDetail = detail
+        if (state == STATE_IDLE) {
+            audio?.release()
+        }
+        for (listener in listeners) {
+            listener.onCallState(state, uri, name, detail)
+        }
+        updateService()
+    }
+
+    override fun onMediaActive(active: Boolean, sampleRate: Int) {
+        mediaActive = active
+        if (active) {
+            audio?.start()
+        } else {
+            audio?.stop()
+        }
+        for (listener in listeners) {
+            listener.onMediaActive(active, sampleRate)
+        }
+        if (active) {
+            updateService()
+        }
+    }
+
+    private fun updateService() {
+        val context = appContext ?: return
+        try {
+            when {
+                callState != STATE_IDLE -> SipCallService.startCall(
+                    context,
+                    displayName.ifEmpty { remoteUri },
+                    callState == STATE_INCOMING,
+                )
+                registered && statusNotificationsEnabled(context) ->
+                    SipCallService.startStatus(context)
+                else -> SipCallService.stop(context)
+            }
+        } catch (error: Exception) {
+            Log.w("SipCallController", "foreground service update failed: ${error.message}")
+        }
+    }
+
+    private fun saveConfig(
+        context: Context,
+        username: String,
+        password: String,
+        server: String,
+        port: Int,
+        transport: String,
+    ) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_USER, username)
+            .putString(KEY_PASSWORD, password)
+            .putString(KEY_SERVER, server)
+            .putInt(KEY_PORT, port)
+            .putString(KEY_TRANSPORT, transport)
+            .apply()
+    }
+
+    fun loadAccount(context: Context): SavedAccount? = loadConfig(context)
+
+    private fun loadConfig(context: Context): SavedAccount? {
+        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val username = preferences.getString(KEY_USER, null) ?: return null
+        val server = preferences.getString(KEY_SERVER, null) ?: return null
+        return SavedAccount(
+            username = username,
+            password = preferences.getString(KEY_PASSWORD, "").orEmpty(),
+            server = server,
+            port = preferences.getInt(KEY_PORT, 5060),
+            transport = preferences.getString(KEY_TRANSPORT, "udp").orEmpty(),
+        )
+    }
+
+    data class SavedAccount(
+        val username: String,
+        val password: String,
+        val server: String,
+        val port: Int,
+        val transport: String,
+    )
+}

@@ -38,11 +38,27 @@
         <activity android:name="org.sipdroid.sipua.ui.Sipdroid" android:label="@string/app_name" android:launchMode="singleTop"
         	android:theme="@style/Theme.Sipdroid.NoActionBar"
         	android:exported="true" android:configChanges="orientation|keyboardHidden" android:showWhenLocked="true" android:showOnLockScreen="true">
+        </activity>
+        <activity android:name=".SipHomeActivity" android:label="@string/app_name"
+            android:theme="@style/Theme.Sipdroid.NoActionBar"
+            android:exported="true"
+            android:configChanges="orientation|keyboardHidden|screenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".SipInCallActivity" android:label="@string/app_name"
+            android:theme="@style/Theme.Sipdroid.NoActionBar"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:showOnLockScreen="true" />
+        <activity android:name=".SipSettingsActivity" android:label="@string/menu_settings"
+            android:theme="@style/Theme.Sipdroid.NoActionBar"
+            android:exported="false" />
         <activity android:name="org.sipdroid.sipua.ui.PSTN" android:label="@string/pstn_name"
 			android:exported="true" android:icon="@drawable/ic_launcher_phone">
             <intent-filter>
@@ -113,7 +129,12 @@
 	        	<action android:name="android.intent.action.NEW_OUTGOING_CALL" />
 	        </intent-filter>
 	    </receiver>
-        <receiver android:name=".ui.Receiver" android:enabled="true" android:label="@string/app_name" android:exported="true" >
+        <receiver android:name=".SipBootReceiver" android:enabled="true" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".ui.Receiver" android:enabled="false" android:label="@string/app_name" android:exported="true" >
 			<intent-filter>
 	        	<action android:name="android.intent.action.BOOT_COMPLETED" />
 	        	<action android:name="android.intent.action.EXTERNAL_APPLICATIONS_AVAILABLE" />
@@ -133,6 +154,9 @@
         </receiver>
        	<service android:name=".ui.RegisterService" android:label="@string/app_name"
 			android:foregroundServiceType="phoneCall"/>
+        <service android:name=".SipCallService" android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="phoneCall"/>
         <provider
             android:name=".DebugLogProvider"
             android:authorities="${applicationId}.debug"

@@ -4,6 +4,8 @@ build/
 .idea/
 local.properties
 import-summary.txt
+target/
+app/src/main/jniLibs/
 
 # Signing material — never commit keystores
 release.keystore
