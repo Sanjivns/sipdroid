@@ -106,18 +106,22 @@ impl Shared {
         let tx = self.tx_packets.load(Ordering::Relaxed);
         let bad_pt = self.rx_bad_pt.load(Ordering::Relaxed);
         let bad_src = self.rx_bad_src.load(Ordering::Relaxed);
-        let last_bytes = self.rx_last_bytes.load(Ordering::Relaxed);
-        let jitter = lock(&self.jitter);
-        log::info!(
-            "rtp {reason}: pt={pt} bytes={last_bytes} rx={rx} tx={tx} bad_pt={bad_pt} bad_src={bad_src} q={} target={} miss={} late={} drop={} trim={} resync={}",
-            jitter.queued_packets(),
-            jitter.target_packets(),
-            jitter.missing_count(),
-            jitter.late_count(),
-            jitter.dropped_count(),
-            jitter.trimmed_count(),
-            jitter.resync_count(),
-        );
+        let bytes = self.rx_last_bytes.load(Ordering::Relaxed);
+        let (q, target, miss, late, drop, trim, resync) = {
+            let jitter = lock(&self.jitter);
+            (
+                jitter.queued_packets(),
+                jitter.target_packets(),
+                jitter.missing_count(),
+                jitter.late_count(),
+                jitter.dropped_count(),
+                jitter.trimmed_count(),
+                jitter.resync_count(),
+            )
+        };
+        let p1 = format!("rtp {reason}: pt={pt} bytes={bytes} rx={rx} tx={tx}");
+        let p2 = format!("q={q} target={target} miss={miss} late={late} drop={drop} trim={trim}");
+        log::info!("{p1} bad_pt={bad_pt} bad_src={bad_src} {p2} resync={resync}");
     }
 
     fn media(&self) -> Option<ActiveMedia> {
@@ -152,9 +156,9 @@ impl Shared {
         lock(&self.dtmf).clear();
         self.tx.discard();
         if let Some(media) = prev {
-            if self.rx_packets.load(Ordering::Relaxed) > 0
-                || self.tx_packets.load(Ordering::Relaxed) > 0
-            {
+            let rx = self.rx_packets.load(Ordering::Relaxed);
+            let tx = self.tx_packets.load(Ordering::Relaxed);
+            if rx > 0 || tx > 0 {
                 self.log_stats("end", media.codec.payload_type());
             }
             lock(&self.jitter).reset();
@@ -836,9 +840,7 @@ fn spawn_rtp(runtime: &Runtime, socket: Arc<UdpSocket>, shared: Arc<Shared>) {
                         continue;
                     }
                     shared.latch_source(source);
-                    shared
-                        .rx_last_bytes
-                        .store(packet.payload.len(), Ordering::Relaxed);
+                    shared.rx_last_bytes.store(packet.payload.len(), Ordering::Relaxed);
                     let mut samples = [0i16; FRAME_SAMPLES];
                     let decoded = media.codec.decode(&packet.payload, &mut samples);
                     if decoded == 0 {
@@ -849,7 +851,7 @@ fn spawn_rtp(runtime: &Runtime, socket: Arc<UdpSocket>, shared: Arc<Shared>) {
                     }
                     lock(&shared.jitter).push_packet(packet.ssrc, packet.sequence, samples);
                     let rx = shared.rx_packets.fetch_add(1, Ordering::Relaxed) + 1;
-                    if rx == 1 || rx % 250 == 0 {
+                    if rx == 1 || (rx - 1) / 250 < rx / 250 {
                         shared.log_stats("live", packet.payload_type);
                     }
                 }

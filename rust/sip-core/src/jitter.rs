@@ -168,36 +168,32 @@ impl JitterBuffer {
             self.started = true;
         }
 
-        let can_play = self
-            .queue
-            .front()
-            .map(|(sequence, _)| {
-                *sequence == expected
-                    || (self.consecutive_missing > 0
-                        && (sequence.wrapping_sub(expected) as i16) > 0)
-            })
-            .unwrap_or(false);
+        let can_play = if let Some(&(first_seq, _)) = self.queue.front() {
+            let ahead =
+                self.consecutive_missing > 0 && (first_seq.wrapping_sub(expected) as i16) > 0;
+            first_seq == expected || ahead
+        } else {
+            false
+        };
 
         if can_play {
             let (mut seq, mut samples) = self.queue.pop_front().expect("front exists");
             if self.queue.len() > self.target + 2 {
-                let contiguous = self
-                    .queue
-                    .front()
-                    .map(|(s, _)| *s == seq.wrapping_add(1))
-                    .unwrap_or(false);
+                let next_expected = seq.wrapping_add(1);
+                let contiguous = self.queue.front().map(|(s, _)| *s == next_expected) == Some(true);
                 if is_quiet(&samples) && contiguous {
-                    let (next_seq, next_samples) = self.queue.pop_front().unwrap();
-                    seq = next_seq;
-                    samples = next_samples;
+                    let popped = self.queue.pop_front().expect("front exists");
+                    seq = popped.0;
+                    samples = popped.1;
                     self.trimmed += 1;
                     self.excess_pulls = 0;
                 } else if self.queue.len() > self.target + 3 {
                     self.excess_pulls += 1;
                     if self.excess_pulls >= EXCESS_PULLS_TO_TRIM && contiguous {
-                        let (next_seq, mut next_samples) = self.queue.pop_front().unwrap();
+                        let popped = self.queue.pop_front().expect("front exists");
+                        let mut next_samples = popped.1;
                         crossfade_start(&self.last_frame, &mut next_samples);
-                        seq = next_seq;
+                        seq = popped.0;
                         samples = next_samples;
                         self.trimmed += 1;
                         self.excess_pulls = 0;
@@ -245,8 +241,8 @@ impl JitterBuffer {
             let mut faded = [0i16; FRAME_SAMPLES];
             for (i, slot) in faded.iter_mut().enumerate() {
                 let gain = (FRAME_SAMPLES - 1 - i) as i32;
-                *slot = ((i32::from(self.last_frame[FRAME_SAMPLES - 1 - i]) * gain)
-                    / FRAME_SAMPLES as i32) as i16;
+                let sample = i32::from(self.last_frame[FRAME_SAMPLES - 1 - i]);
+                *slot = ((sample * gain) / FRAME_SAMPLES as i32) as i16;
             }
             self.last_frame = [0; FRAME_SAMPLES];
             self.needs_fade_in = true;
@@ -335,9 +331,7 @@ impl JitterBuffer {
 }
 
 fn is_quiet(samples: &[i16; FRAME_SAMPLES]) -> bool {
-    samples
-        .iter()
-        .all(|&sample| sample.saturating_abs() <= QUIET_PEAK_THRESHOLD)
+    samples.iter().all(|&sample| sample.saturating_abs() <= QUIET_PEAK_THRESHOLD)
 }
 
 fn crossfade_start(prev: &[i16; FRAME_SAMPLES], next: &mut [i16; FRAME_SAMPLES]) {
