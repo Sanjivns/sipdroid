@@ -45,6 +45,9 @@ class SipAudioEngine(context: Context) {
     private var muted = false
 
     @Volatile
+    private var audioEffectsEnabled = true
+
+    @Volatile
     private var speakerOn = false
 
     @Volatile
@@ -163,6 +166,20 @@ class SipAudioEngine(context: Context) {
 
     fun isRecording(): Boolean = recorder.isRecording()
 
+    fun setAudioEffectsEnabled(enabled: Boolean) {
+        synchronized(guard) {
+            audioEffectsEnabled = enabled
+            try {
+                echoCanceler?.enabled = enabled
+            } catch (_: Exception) {
+            }
+            try {
+                noiseSuppressor?.enabled = enabled
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun createRecord() {
         val buffer = bufferSize(AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_IN, ENCODING))
         val created = try {
@@ -237,10 +254,14 @@ class SipAudioEngine(context: Context) {
         if (sessionId == 0) return
         try {
             if (AcousticEchoCanceler.isAvailable()) {
-                echoCanceler = AcousticEchoCanceler.create(sessionId)?.apply { enabled = true }
+                echoCanceler = AcousticEchoCanceler.create(sessionId)?.apply {
+                    enabled = audioEffectsEnabled
+                }
             }
             if (NoiseSuppressor.isAvailable()) {
-                noiseSuppressor = NoiseSuppressor.create(sessionId)?.apply { enabled = true }
+                noiseSuppressor = NoiseSuppressor.create(sessionId)?.apply {
+                    enabled = audioEffectsEnabled
+                }
             }
         } catch (error: Exception) {
             log("audio effects unavailable: ${error.message}")

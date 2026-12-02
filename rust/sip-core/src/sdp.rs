@@ -7,7 +7,7 @@
 use std::fmt;
 use std::net::IpAddr;
 
-use crate::codec::Codec;
+use crate::codec::{Codec, CodecPreference};
 use crate::rtp::RtpEndpoint;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,6 +187,14 @@ impl Sdp {
     }
 
     pub fn negotiate(&self, fallback_ip: Option<IpAddr>) -> Option<NegotiatedSdp> {
+        self.negotiate_with(fallback_ip, CodecPreference::Auto)
+    }
+
+    pub fn negotiate_with(
+        &self,
+        fallback_ip: Option<IpAddr>,
+        preference: CodecPreference,
+    ) -> Option<NegotiatedSdp> {
         let media = self.audio()?;
         let endpoint = self.endpoint(fallback_ip)?;
         let codec = media.formats.iter().find_map(|format| {
@@ -197,7 +205,7 @@ impl Sdp {
                 None => Codec::from_payload_type(payload_type),
             }?;
             // Only static payload types are emitted by this engine.
-            (codec.payload_type() == payload_type).then_some(codec)
+            (codec.payload_type() == payload_type && preference.allows(codec)).then_some(codec)
         })?;
         let dtmf_payload_type = media.formats.iter().find_map(|format| {
             let payload_type = format.parse::<u8>().ok()?;
@@ -216,16 +224,41 @@ impl Sdp {
 
 /// Builds an offer advertising PCMA, PCMU and RFC 2833 telephone-event.
 pub fn build_offer(local: RtpEndpoint, session_id: u64, direction: Direction) -> String {
+    build_offer_with_codecs(local, session_id, direction, &[Codec::Pcma, Codec::Pcmu])
+}
+
+/// Builds an offer advertising the requested codecs and RFC 2833 telephone-event.
+pub fn build_offer_with_codecs(
+    local: RtpEndpoint,
+    session_id: u64,
+    direction: Direction,
+    codecs: &[Codec],
+) -> String {
     let ip_version = ip_version(local.ip);
+    let selected = if codecs.is_empty() {
+        &[Codec::Pcma, Codec::Pcmu][..]
+    } else {
+        codecs
+    };
+    let mut formats = String::new();
+    let mut attributes = String::new();
+    for codec in selected {
+        formats.push_str(&format!("{} ", codec.payload_type()));
+        attributes.push_str(&format!(
+            "a=rtpmap:{} {}/8000\r\n",
+            codec.payload_type(),
+            codec.name()
+        ));
+    }
+    formats.push_str("101");
     format!(
         "v=0\r\n\
 o=- {session_id} 1 IN IP{ip_version} {}\r\n\
 s=Sipdroid\r\n\
 c=IN IP{ip_version} {}\r\n\
 t=0 0\r\n\
-m=audio {} RTP/AVP 8 0 101\r\n\
-a=rtpmap:8 PCMA/8000\r\n\
-a=rtpmap:0 PCMU/8000\r\n\
+m=audio {} RTP/AVP {formats}\r\n\
+{attributes}\
 a=rtpmap:101 telephone-event/8000\r\n\
 a=fmtp:101 0-16\r\n\
 a=ptime:20\r\n\
@@ -450,5 +483,28 @@ a=sendrecv\r\n";
         let sdp = Sdp::parse(text).unwrap();
         assert_eq!(sdp.direction(), Direction::Inactive);
         assert_eq!(sdp.audio().unwrap().port, 1234);
+    }
+
+    #[test]
+    fn builds_and_negotiates_preferred_codecs() {
+        let local = RtpEndpoint {
+            ip: Ipv4Addr::new(10, 0, 0, 2).into(),
+            port: 5000,
+        };
+        let offer = build_offer_with_codecs(
+            local,
+            9,
+            Direction::SendRecv,
+            CodecPreference::PcmuOnly.offered(),
+        );
+        let parsed = Sdp::parse(&offer).unwrap();
+        assert_eq!(parsed.audio().unwrap().formats, vec!["0", "101"]);
+
+        let both = Sdp::parse(OFFER).unwrap();
+        let picked = both.negotiate_with(None, CodecPreference::PcmuOnly).unwrap();
+        assert_eq!(picked.codec, Codec::Pcmu);
+        assert!(both
+            .negotiate_with(None, CodecPreference::PcmaOnly)
+            .is_some());
     }
 }

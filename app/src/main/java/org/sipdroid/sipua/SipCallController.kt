@@ -2,6 +2,9 @@ package org.sipdroid.sipua
 
 import android.content.Context
 import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
@@ -35,6 +38,10 @@ object SipCallController : SipCallbacks {
     private const val PREFS = "sipdroid_native"
     private const val KEY_STATUS = "status_notification"
     private const val KEY_AUTO_RECORD = "auto_record"
+    private const val KEY_CODEC = "codec_pref"
+    private const val KEY_AUDIO_EFFECTS = "audio_effects"
+    private const val KEY_ACCOUNTS = "accounts_json"
+    private const val KEY_ACTIVE_ID = "active_account_id"
     private const val KEY_USER = "username"
     private const val KEY_PASSWORD = "password"
     private const val KEY_SERVER = "server"
@@ -104,8 +111,11 @@ object SipCallController : SipCallbacks {
             if (initialized) return
             val application = context.applicationContext
             appContext = application
-            audio = SipAudioEngine(application)
+            audio = SipAudioEngine(application).also {
+                it.setAudioEffectsEnabled(audioEffectsEnabled(application))
+            }
             SipNative.init(this)
+            SipNative.setCodecPreference(codecPreference(application))
             initialized = true
         }
     }
@@ -120,17 +130,46 @@ object SipCallController : SipCallbacks {
     ) {
         initialize(context)
         val application = appContext ?: return
-        saveConfig(application, username, password, server, port, transport)
+        val normalized = normalizeAccountInput(
+            id = activeAccountId(application) ?: "",
+            label = "",
+            username = username,
+            password = password,
+            server = server,
+            port = port,
+            transport = transport,
+        )
+        saveConfig(
+            application,
+            normalized.username,
+            normalized.password,
+            normalized.server,
+            normalized.port,
+            normalized.transport,
+        )
         configured = true
+        registered = false
+        registrationReason = "Connecting..."
+        for (listener in listeners) {
+            listener.onRegistrationState(false, "Connecting...")
+        }
+        updateService()
         executor.execute {
-            SipNative.configureAndRegister(username, password, server, port, transport)
+            SipNative.setCodecPreference(codecPreference(application))
+            SipNative.configureAndRegister(
+                normalized.username,
+                normalized.password,
+                normalized.server,
+                normalized.port,
+                normalized.transport,
+            )
             SipNetworkMonitor.start(application)
         }
     }
 
     /** Re-registers from the saved account. Returns false when none is saved. */
     fun register(context: Context): Boolean {
-        val config = loadConfig(context) ?: return false
+        val config = loadAccount(context) ?: return false
         configure(
             context,
             config.username,
@@ -146,6 +185,10 @@ object SipCallController : SipCallbacks {
         SipNative.unregister()
         SipNetworkMonitor.stop()
         registered = false
+        registrationReason = ""
+        for (listener in listeners) {
+            listener.onRegistrationState(false, "")
+        }
         updateService()
     }
 
@@ -238,6 +281,41 @@ object SipCallController : SipCallbacks {
             .edit()
             .putBoolean(KEY_AUTO_RECORD, enabled)
             .apply()
+    }
+
+    fun codecPreference(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_CODEC, "auto")
+            .orEmpty()
+            .ifBlank { "auto" }
+
+    fun setCodecPreference(context: Context, preference: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CODEC, preference)
+            .apply()
+        if (initialized) {
+            SipNative.setCodecPreference(preference)
+        }
+    }
+
+    fun codecPreferenceLabel(preference: String): String = when (preference) {
+        "pcmu_first" -> "PCMU / PCMA"
+        "pcma_only" -> "PCMA (A-law)"
+        "pcmu_only" -> "PCMU (u-law)"
+        else -> "PCMA / PCMU"
+    }
+
+    fun audioEffectsEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_AUDIO_EFFECTS, true)
+
+    fun setAudioEffectsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AUDIO_EFFECTS, enabled)
+            .apply()
+        audio?.setAudioEffectsEnabled(enabled)
     }
 
     fun isRecording(): Boolean = audio?.isRecording() ?: false
@@ -419,14 +497,223 @@ object SipCallController : SipCallbacks {
             .apply()
     }
 
-    fun loadAccount(context: Context): SavedAccount? = loadConfig(context)
+    fun loadAccount(context: Context): SavedAccount? {
+        val accounts = listAccounts(context)
+        if (accounts.isEmpty()) return null
+        val activeId = activeAccountId(context)
+        return accounts.firstOrNull { it.id == activeId } ?: accounts.first()
+    }
 
-    private fun loadConfig(context: Context): SavedAccount? {
+    fun activeAccountId(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_ACTIVE_ID, null)
+
+    fun listAccounts(context: Context): List<SavedAccount> {
+        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = preferences.getString(KEY_ACCOUNTS, null)
+        if (!raw.isNullOrBlank()) {
+            return parseAccounts(raw)
+        }
+        val migrated = loadSingleConfig(context) ?: migrateLegacyAccount(context) ?: return emptyList()
+        val withId = migrated.copy(id = "acc_1")
+        writeAccounts(context, listOf(withId), withId.id)
+        return listOf(withId)
+    }
+
+    fun saveAccount(
+        context: Context,
+        id: String?,
+        label: String,
+        username: String,
+        password: String,
+        server: String,
+        port: Int,
+        transport: String,
+        activate: Boolean = true,
+    ): SavedAccount {
+        val existing = listAccounts(context).toMutableList()
+        val finalId = id?.takeIf { it.isNotBlank() } ?: "acc_${UUID.randomUUID().toString().take(8)}"
+        val normalized = normalizeAccountInput(
+            id = finalId,
+            label = label,
+            username = username,
+            password = password,
+            server = server,
+            port = port,
+            transport = transport,
+        )
+        val idx = existing.indexOfFirst { it.id == finalId }
+        if (idx >= 0) {
+            existing[idx] = normalized
+        } else {
+            existing.add(normalized)
+        }
+        val activeId = if (activate) normalized.id else (activeAccountId(context) ?: normalized.id)
+        writeAccounts(context, existing, activeId)
+        if (activate || activeId == normalized.id) {
+            configure(
+                context,
+                normalized.username,
+                normalized.password,
+                normalized.server,
+                normalized.port,
+                normalized.transport,
+            )
+        }
+        return normalized
+    }
+
+    fun selectAccount(context: Context, accountId: String): Boolean {
+        val accounts = listAccounts(context)
+        val chosen = accounts.firstOrNull { it.id == accountId } ?: return false
+        writeAccounts(context, accounts, chosen.id)
+        configure(
+            context,
+            chosen.username,
+            chosen.password,
+            chosen.server,
+            chosen.port,
+            chosen.transport,
+        )
+        return true
+    }
+
+    fun deleteAccount(context: Context, accountId: String) {
+        val accounts = listAccounts(context).filterNot { it.id == accountId }
+        val wasActive = activeAccountId(context) == accountId
+        if (accounts.isEmpty()) {
+            writeAccounts(context, emptyList(), null)
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_USER)
+                .remove(KEY_PASSWORD)
+                .remove(KEY_SERVER)
+                .remove(KEY_PORT)
+                .remove(KEY_TRANSPORT)
+                .apply()
+            configured = false
+            unregister()
+            return
+        }
+        val nextActive = if (wasActive) accounts.first() else {
+            accounts.firstOrNull { it.id == activeAccountId(context) } ?: accounts.first()
+        }
+        writeAccounts(context, accounts, nextActive.id)
+        if (wasActive) {
+            configure(
+                context,
+                nextActive.username,
+                nextActive.password,
+                nextActive.server,
+                nextActive.port,
+                nextActive.transport,
+            )
+        }
+    }
+
+    private fun normalizeAccountInput(
+        id: String,
+        label: String,
+        username: String,
+        password: String,
+        server: String,
+        port: Int,
+        transport: String,
+    ): SavedAccount {
+        var cleanUser = username.trim()
+        var cleanServer = server.trim()
+            .removePrefix("sip:")
+            .removePrefix("sips:")
+            .removePrefix("SIP:")
+            .removePrefix("SIPS:")
+            .substringBefore(';')
+            .substringBefore('?')
+            .substringBefore('/')
+            .trim()
+        var cleanPort = if (port in 1..65535) port else 5060
+
+        if (cleanUser.contains('@') && cleanServer.isEmpty()) {
+            cleanServer = cleanUser.substringAfter('@').trim()
+            cleanUser = cleanUser.substringBefore('@').trim()
+        }
+        if (cleanServer.count { it == ':' } == 1 && !cleanServer.startsWith('[')) {
+            val hostPart = cleanServer.substringBefore(':').trim()
+            val portPart = cleanServer.substringAfter(':').trim().toIntOrNull()
+            if (hostPart.isNotEmpty() && portPart != null && portPart in 1..65535) {
+                cleanServer = hostPart
+                if (port == 5060 || port <= 0) {
+                    cleanPort = portPart
+                }
+            }
+        }
+        return SavedAccount(
+            id = id,
+            label = label.trim(),
+            username = cleanUser,
+            password = password,
+            server = cleanServer,
+            port = cleanPort,
+            transport = if (transport.equals("tcp", ignoreCase = true)) "tcp" else "udp",
+        )
+    }
+
+    private fun writeAccounts(context: Context, accounts: List<SavedAccount>, activeId: String?) {
+        val array = JSONArray()
+        for (acc in accounts) {
+            array.put(
+                JSONObject().apply {
+                    put("id", acc.id)
+                    put("label", acc.label)
+                    put("username", acc.username)
+                    put("password", acc.password)
+                    put("server", acc.server)
+                    put("port", acc.port)
+                    put("transport", acc.transport)
+                },
+            )
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_ACCOUNTS, array.toString())
+            .putString(KEY_ACTIVE_ID, activeId)
+            .apply()
+    }
+
+    private fun parseAccounts(raw: String): List<SavedAccount> {
+        val result = ArrayList<SavedAccount>()
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val username = obj.optString("username").trim()
+                val server = obj.optString("server").trim()
+                if (username.isEmpty() || server.isEmpty()) continue
+                result.add(
+                    SavedAccount(
+                        id = obj.optString("id").ifBlank { "acc_${i + 1}" },
+                        label = obj.optString("label"),
+                        username = username,
+                        password = obj.optString("password"),
+                        server = server,
+                        port = obj.optInt("port", 5060).takeIf { it in 1..65535 } ?: 5060,
+                        transport = obj.optString("transport", "udp"),
+                    ),
+                )
+            }
+        } catch (error: Exception) {
+            Log.w("SipCallController", "failed to parse saved accounts: ${error.message}")
+        }
+        return result
+    }
+
+    private fun loadSingleConfig(context: Context): SavedAccount? {
         val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val username = preferences.getString(KEY_USER, null)
         val server = preferences.getString(KEY_SERVER, null)
         if (!username.isNullOrBlank() && !server.isNullOrBlank()) {
             return SavedAccount(
+                id = "acc_1",
+                label = "",
                 username = username,
                 password = preferences.getString(KEY_PASSWORD, "").orEmpty(),
                 server = server,
@@ -434,7 +721,7 @@ object SipCallController : SipCallbacks {
                 transport = preferences.getString(KEY_TRANSPORT, "udp").orEmpty(),
             )
         }
-        return migrateLegacyAccount(context)
+        return null
     }
 
     /**
@@ -458,6 +745,8 @@ object SipCallController : SipCallbacks {
             ?.takeIf { it == "tcp" || it == "udp" }
             ?: "udp"
         val account = SavedAccount(
+            id = "acc_1",
+            label = "",
             username = username,
             password = legacy.getString(KEY_PASSWORD, "").orEmpty(),
             server = server,
@@ -476,6 +765,8 @@ object SipCallController : SipCallbacks {
     }
 
     data class SavedAccount(
+        val id: String = "",
+        val label: String = "",
         val username: String,
         val password: String,
         val server: String,

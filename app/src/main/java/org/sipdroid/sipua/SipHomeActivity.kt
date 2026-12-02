@@ -482,17 +482,33 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
             .show()
     }
 
-    private fun updateStatus(registered: Boolean) {
+    private fun updateStatus(
+        registered: Boolean,
+        reason: String = SipCallController.registrationReason(),
+    ) {
         runOnUiThread {
+            val connecting = !registered &&
+                (reason.equals("Connecting...", ignoreCase = true) ||
+                    reason.equals("Registering", ignoreCase = true))
             statusPill.setBackgroundResource(
                 if (registered) R.drawable.bg_status_online else R.drawable.bg_status_offline
             )
             statusDot.setBackgroundResource(
                 if (registered) R.drawable.dot_green else R.drawable.dot_red
             )
-            statusText.text = if (registered) "Online" else "Offline"
+            statusText.text = when {
+                registered -> "Online"
+                connecting -> "Connecting"
+                else -> "Offline"
+            }
             statusText.setTextColor(
-                color(if (registered) R.color.accent_call else R.color.incall_textEnded)
+                color(
+                    when {
+                        registered -> R.color.accent_call
+                        connecting -> R.color.accent_blue
+                        else -> R.color.incall_textEnded
+                    },
+                ),
             )
         }
     }
@@ -500,7 +516,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
     override fun onStart() {
         super.onStart()
         SipCallController.addListener(this)
-        updateStatus(SipCallController.isRegistered())
+        updateStatus(SipCallController.isRegistered(), SipCallController.registrationReason())
         lastCallState = SipCallController.currentCallState()
     }
 
@@ -525,7 +541,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
     }
 
     override fun onRegistrationState(registered: Boolean, reason: String) {
-        updateStatus(registered)
+        updateStatus(registered, reason)
     }
 
     override fun onCallState(state: Int, remoteUri: String, displayName: String, detail: String) {

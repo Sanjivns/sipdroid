@@ -10,6 +10,7 @@ use jni::objects::{GlobalRef, JObject, JShortArray, JString, JValue};
 use jni::sys::{jboolean, jchar, jint, JNI_FALSE, JNI_TRUE};
 use jni::{JNIEnv, JavaVM};
 
+use crate::codec::CodecPreference;
 use crate::engine::Transport;
 use crate::runtime::{CoreCallbacks, CoreConfig, NativeCore};
 
@@ -109,6 +110,7 @@ struct GlobalState {
     callbacks: Arc<CallbackSink>,
     core: Option<Arc<NativeCore>>,
     config: Option<CoreConfig>,
+    codec_preference: CodecPreference,
 }
 
 static STATE: OnceLock<Mutex<GlobalState>> = OnceLock::new();
@@ -119,6 +121,7 @@ fn state() -> &'static Mutex<GlobalState> {
             callbacks: Arc::new(CallbackSink::new()),
             core: None,
             config: None,
+            codec_preference: CodecPreference::Auto,
         })
     })
 }
@@ -216,12 +219,14 @@ pub extern "system" fn Java_org_sipdroid_sipua_SipNative_configureAndRegister<'l
     } else {
         port as u16
     };
+    let codec_preference = lock(state()).codec_preference;
     let config = CoreConfig {
         username,
         password,
         server,
         port,
         transport,
+        codec_preference,
     };
 
     let callbacks = Arc::clone(&lock(state()).callbacks);
@@ -338,6 +343,24 @@ pub extern "system" fn Java_org_sipdroid_sipua_SipNative_setHeld<'local>(
     held: jboolean,
 ) {
     with_core(|core| core.set_held(held != JNI_FALSE));
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_sipdroid_sipua_SipNative_setCodecPreference<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    preference: JString<'local>,
+) {
+    let raw = read_string(&mut env, &preference).unwrap_or_default();
+    let parsed = CodecPreference::parse(&raw);
+    {
+        let mut guard = lock(state());
+        guard.codec_preference = parsed;
+        if let Some(config) = guard.config.as_mut() {
+            config.codec_preference = parsed;
+        }
+    }
+    with_core(|core| core.set_codec_preference(parsed));
 }
 
 #[no_mangle]

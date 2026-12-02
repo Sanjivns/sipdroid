@@ -17,7 +17,7 @@ use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::time::{interval, MissedTickBehavior};
 
-use crate::codec::FRAME_SAMPLES;
+use crate::codec::{CodecPreference, FRAME_SAMPLES};
 use crate::dtmf::DtmfEvent;
 use crate::engine::{AccountConfig, EngineAction, SipEngine, Transport};
 use crate::jitter::JitterBuffer;
@@ -43,6 +43,7 @@ pub struct CoreConfig {
     pub server: String,
     pub port: u16,
     pub transport: Transport,
+    pub codec_preference: CodecPreference,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -196,7 +197,8 @@ impl NativeCore {
             setup.registrar,
         )
         .with_rtp_port(setup.rtp_port)
-        .with_display_name(config.username.clone());
+        .with_display_name(config.username.clone())
+        .with_codec_preference(config.codec_preference);
 
         let start = Instant::now();
         let mut engine = SipEngine::new(account);
@@ -307,6 +309,10 @@ impl NativeCore {
 
     pub fn set_muted(&self, muted: bool) {
         self.shared.muted.store(muted, Ordering::Relaxed);
+    }
+
+    pub fn set_codec_preference(&self, preference: CodecPreference) {
+        lock(&self.engine).set_codec_preference(preference);
     }
 
     pub fn write_tx_pcm(&self, samples: &[i16]) {

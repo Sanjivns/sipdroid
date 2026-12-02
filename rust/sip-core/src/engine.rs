@@ -8,7 +8,7 @@ use std::net::{IpAddr, SocketAddr};
 
 use rand::Rng;
 
-use crate::codec::{Codec, CLOCK_RATE};
+use crate::codec::{Codec, CodecPreference, CLOCK_RATE};
 use crate::dtmf::DtmfTone;
 use crate::rtp::RtpEndpoint;
 use crate::sdp::{self, Direction, NegotiatedSdp, Sdp};
@@ -74,6 +74,7 @@ pub struct AccountConfig {
     pub display_name: String,
     pub expires: u32,
     pub user_agent: String,
+    pub codec_preference: CodecPreference,
 }
 
 impl AccountConfig {
@@ -101,6 +102,7 @@ impl AccountConfig {
             display_name,
             expires: DEFAULT_EXPIRES,
             user_agent: DEFAULT_USER_AGENT.to_string(),
+            codec_preference: CodecPreference::Auto,
         }
     }
 
@@ -116,6 +118,11 @@ impl AccountConfig {
 
     pub fn with_expires(mut self, expires: u32) -> Self {
         self.expires = expires;
+        self
+    }
+
+    pub fn with_codec_preference(mut self, codec_preference: CodecPreference) -> Self {
+        self.codec_preference = codec_preference;
         self
     }
 
@@ -315,6 +322,10 @@ impl SipEngine {
         &self.config
     }
 
+    pub fn set_codec_preference(&mut self, preference: CodecPreference) {
+        self.config.codec_preference = preference;
+    }
+
     pub fn is_registered(&self) -> bool {
         self.registration.registered
     }
@@ -458,7 +469,7 @@ impl SipEngine {
         let Some(offer) = call.offer.clone() else {
             return Vec::new();
         };
-        let Some(negotiated) = offer.negotiate(Some(call.dest.ip())) else {
+        let Some(negotiated) = self.negotiate_sdp(&offer, Some(call.dest.ip())) else {
             return Vec::new();
         };
         let local_direction = negotiated.direction.flip();
@@ -971,7 +982,7 @@ impl SipEngine {
             if code == 183 && sdp_content(&message) {
                 let text = message.body_string();
                 if let Ok(offer) = Sdp::parse(&text) {
-                    if let Some(negotiated) = offer.negotiate(Some(source.ip())) {
+                    if let Some(negotiated) = self.negotiate_sdp(&offer, Some(source.ip())) {
                         let direction = negotiated.direction.flip();
                         let media = media_from_negotiated(negotiated, direction, source.ip(), true);
                         if let Some(call) = &mut self.call {
@@ -1007,7 +1018,7 @@ impl SipEngine {
             let negotiated = if sdp_content(&message) {
                 Sdp::parse(&message.body_string())
                     .ok()
-                    .and_then(|sdp| sdp.negotiate(Some(source.ip())))
+                    .and_then(|sdp| self.negotiate_sdp(&sdp, Some(source.ip())))
             } else {
                 None
             };
@@ -1421,9 +1432,10 @@ impl SipEngine {
             return self.respond(&message, source, 486, "Busy Here", Some(&busy_tag), None);
         }
 
+        let fallback = Some(source.ip());
         let offer = if sdp_content(&message) {
             match Sdp::parse(&message.body_string()) {
-                Ok(offer) if offer.negotiate(Some(source.ip())).is_some() => Some(offer),
+                Ok(offer) if self.negotiate_sdp(&offer, fallback).is_some() => Some(offer),
                 _ => {
                     return self.respond(
                         &message,
@@ -1524,7 +1536,7 @@ impl SipEngine {
                 None,
             );
         };
-        let Some(negotiated) = offer.negotiate(Some(source.ip())) else {
+        let Some(negotiated) = self.negotiate_sdp(&offer, Some(source.ip())) else {
             return self.respond(
                 &message,
                 source,
@@ -1865,7 +1877,7 @@ impl SipEngine {
         if let Some((name, value)) = auth {
             message.set_header(&name, value);
         }
-        let body = sdp::build_offer(self.local_rtp(), random_u64(), direction);
+        let body = self.build_offer_sdp(direction);
         message.set_header("Content-Type", "application/sdp");
         message.body = body.into_bytes();
         message
@@ -1901,10 +1913,23 @@ impl SipEngine {
         if let Some((name, value)) = auth {
             message.set_header(&name, value);
         }
-        let body = sdp::build_offer(self.local_rtp(), random_u64(), direction);
+        let body = self.build_offer_sdp(direction);
         message.set_header("Content-Type", "application/sdp");
         message.body = body.into_bytes();
         message
+    }
+
+    fn negotiate_sdp(&self, sdp: &Sdp, fallback_ip: Option<IpAddr>) -> Option<NegotiatedSdp> {
+        sdp.negotiate_with(fallback_ip, self.config.codec_preference)
+    }
+
+    fn build_offer_sdp(&self, direction: Direction) -> String {
+        sdp::build_offer_with_codecs(
+            self.local_rtp(),
+            random_u64(),
+            direction,
+            self.config.codec_preference.offered(),
+        )
     }
 
     fn build_ack_2xx(&self, call: &Call, branch: &str) -> SipMessage {

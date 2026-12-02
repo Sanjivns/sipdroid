@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use sip_core::codec::CodecPreference;
 use sip_core::engine::Transport;
 use sip_core::runtime::{CoreCallbacks, CoreConfig, NativeCore};
 use sip_core::sip::{with_tag, Method, SipMessage};
@@ -95,6 +96,7 @@ fn registers_and_places_a_call_over_real_udp() {
             server: "127.0.0.1".into(),
             port,
             transport: Transport::Udp,
+            codec_preference: CodecPreference::Auto,
         },
         callbacks.clone(),
     )
@@ -139,6 +141,7 @@ fn an_idle_core_has_no_active_call() {
             server: "127.0.0.1".into(),
             port,
             transport: Transport::Udp,
+            codec_preference: CodecPreference::Auto,
         },
         callbacks.clone(),
     )

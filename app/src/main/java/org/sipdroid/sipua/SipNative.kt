@@ -33,6 +33,8 @@ object SipNative {
 
     external fun setHeld(held: Boolean)
 
+    external fun setCodecPreference(preference: String)
+
     external fun sendDtmf(digit: Char)
 
     /** Called from the AudioRecord loop. Never blocks. */
