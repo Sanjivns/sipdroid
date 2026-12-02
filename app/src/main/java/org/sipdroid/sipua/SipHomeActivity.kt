@@ -34,6 +34,7 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * PenguinOS Liquid Glass home: floating nav capsule over Recents, Keypad and Stats.
@@ -47,6 +48,8 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     }
 
     private val statsExecutor = Executors.newSingleThreadExecutor { Thread(it, "sip-stats") }
+    private val balanceExecutor = Executors.newSingleThreadExecutor { Thread(it, "sip-balance") }
+    private val balanceFetchInFlight = AtomicBoolean(false)
     private val recordingButtons = HashMap<Long, ImageButton>()
 
     private lateinit var statusPill: LinearLayout
@@ -751,18 +754,19 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     }
 
     override fun onDestroy() {
+        balanceExecutor.shutdownNow()
         statsExecutor.shutdown()
         super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
-        refreshBalance()
         refreshRecents()
         if (selectedTab == TAB_STATS) {
             refreshStats()
         }
         loadContactsAsync()
+        refreshBalance()
         updateDeleteVisibility()
         SipAppUpdater.resumePendingInstall(this)
         val st = SipAppUpdater.currentState()
@@ -805,6 +809,14 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     }
 
     private fun refreshBalance(showFeedback: Boolean = false) {
+        if (!AmarIpBalanceClient.isEnabled(this)) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    balancePill.visibility = View.GONE
+                }
+            }
+            return
+        }
         val account = SipCallController.loadAccount(this)
         if (!AmarIpBalanceClient.isSupportedAccount(account)) {
             runOnUiThread {
@@ -818,29 +830,36 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         val cached = AmarIpBalanceClient.loadCached(this, activeAccount.username)
         if (cached != null) {
             runOnUiThread {
-                if (!isFinishing && !isDestroyed) {
+                if (!isFinishing && !isDestroyed && AmarIpBalanceClient.isEnabled(this)) {
                     balancePill.text = AmarIpBalanceClient.formatBalance(cached)
                     balancePill.visibility = View.VISIBLE
                 }
             }
         }
-        statsExecutor.execute {
-            val fresh = AmarIpBalanceClient.fetchBalance(this, activeAccount)
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (fresh != null) {
-                    balancePill.text = AmarIpBalanceClient.formatBalance(fresh)
-                    balancePill.visibility = View.VISIBLE
-                    if (showFeedback) {
-                        Toast.makeText(
-                            this,
-                            "Balance: ${AmarIpBalanceClient.formatBalance(fresh)}",
-                            Toast.LENGTH_SHORT,
-                        ).show()
+        if (!balanceFetchInFlight.compareAndSet(false, true)) return
+        balanceExecutor.execute {
+            try {
+                val fresh = AmarIpBalanceClient.fetchBalance(this, activeAccount)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || !AmarIpBalanceClient.isEnabled(this)) {
+                        return@runOnUiThread
                     }
-                } else if (showFeedback) {
-                    Toast.makeText(this, "Could not refresh balance", Toast.LENGTH_SHORT).show()
+                    if (fresh != null) {
+                        balancePill.text = AmarIpBalanceClient.formatBalance(fresh)
+                        balancePill.visibility = View.VISIBLE
+                        if (showFeedback) {
+                            Toast.makeText(
+                                this,
+                                "Balance: ${AmarIpBalanceClient.formatBalance(fresh)}",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    } else if (showFeedback) {
+                        Toast.makeText(this, "Could not refresh balance", Toast.LENGTH_SHORT).show()
+                    }
                 }
+            } finally {
+                balanceFetchInFlight.set(false)
             }
         }
     }

@@ -865,6 +865,7 @@ object SipCallController : SipCallbacks {
             put("autoRecordEnabled", autoRecordEnabled(context))
             put("statusNotificationsEnabled", statusNotificationsEnabled(context))
             put("autoUpdateEnabled", SipAppUpdater.autoDownloadEnabled(context))
+            put("balanceDisplayEnabled", AmarIpBalanceClient.isEnabled(context))
         }
         return JSONObject().apply {
             put("version", 1)
@@ -907,6 +908,12 @@ object SipCallController : SipCallbacks {
                 SipAppUpdater.setAutoDownloadEnabled(
                     context,
                     settingsObj.optBoolean("autoUpdateEnabled", true),
+                )
+            }
+            if (settingsObj.has("balanceDisplayEnabled")) {
+                AmarIpBalanceClient.setEnabled(
+                    context,
+                    settingsObj.optBoolean("balanceDisplayEnabled", false),
                 )
             }
         }

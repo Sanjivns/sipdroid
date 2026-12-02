@@ -17,13 +17,25 @@ object AmarIpBalanceClient {
 
     private const val BASE_URL = "https://amarip.net"
     private const val PREFS = "amarip_balance_prefs"
+    private const val KEY_ENABLED = "balance_display_enabled"
     private const val KEY_TOKEN = "jwt_token"
     private const val KEY_TOKEN_USER = "jwt_user"
     private const val KEY_CACHED_USER = "cached_user"
     private const val KEY_CACHED_BALANCE = "cached_balance"
     private const val KEY_CACHED_CURRENCY = "cached_currency"
-    private const val CONNECT_TIMEOUT_MS = 8_000
-    private const val READ_TIMEOUT_MS = 8_000
+    private const val CONNECT_TIMEOUT_MS = 5_000
+    private const val READ_TIMEOUT_MS = 5_000
+
+    fun isEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ENABLED, false)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_ENABLED, enabled)
+            .apply()
+    }
 
     data class BalanceInfo(
         val balance: Double,

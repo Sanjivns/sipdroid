@@ -37,6 +37,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
     private lateinit var updateStatusValue: TextView
     private lateinit var autoUpdateSwitch: Switch
     private lateinit var statusSwitch: Switch
+    private lateinit var balanceDisplaySwitch: Switch
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +51,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
         updateStatusValue = findViewById(R.id.update_status_value)
         autoUpdateSwitch = findViewById(R.id.switch_auto_update)
         statusSwitch = findViewById(R.id.switch_status_notification)
+        balanceDisplaySwitch = findViewById(R.id.switch_balance_display)
         findViewById<TextView>(R.id.version_value).text = "v${BuildConfig.VERSION_NAME}"
 
         findViewById<ImageButton>(R.id.back_button).setOnClickListener { finish() }
@@ -77,6 +79,11 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
         statusSwitch.isChecked = SipCallController.statusNotificationsEnabled(this)
         statusSwitch.setOnCheckedChangeListener { _, checked ->
             SipCallController.setStatusNotificationsEnabled(this, checked)
+        }
+
+        balanceDisplaySwitch.isChecked = AmarIpBalanceClient.isEnabled(this)
+        balanceDisplaySwitch.setOnCheckedChangeListener { _, checked ->
+            AmarIpBalanceClient.setEnabled(this, checked)
         }
 
         findViewById<View>(R.id.check_update_row).setOnClickListener {
@@ -145,6 +152,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
             SipCallController.codecPreference(this),
         )
         transportValue.text = (activeAccount?.transport ?: "udp").uppercase()
+        balanceDisplaySwitch.isChecked = AmarIpBalanceClient.isEnabled(this)
     }
 
     private fun renderAccounts(
