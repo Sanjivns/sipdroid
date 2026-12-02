@@ -11,6 +11,7 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
@@ -99,6 +100,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     private var mediaPlayer: MediaPlayer? = null
     private var playingRecordingId: Long? = null
     private var pendingNotificationInstall = false
+    private var lastReregisterClickAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -176,6 +178,26 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     }
 
     private fun wireTopBar() {
+        statusPill.setOnClickListener {
+            if (SipCallController.currentCallState() != SipCallController.STATE_IDLE) {
+                Toast.makeText(this, "Call in progress", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastReregisterClickAt < 1500L) return@setOnClickListener
+            lastReregisterClickAt = now
+            statusPill.animate()
+                .alpha(0.6f)
+                .setDuration(80)
+                .withEndAction { statusPill.animate().alpha(1f).setDuration(120).start() }
+                .start()
+            if (SipCallController.register(this)) {
+                Toast.makeText(this, "Re-registering...", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "No SIP account configured", Toast.LENGTH_SHORT).show()
+                startActivity(Intent(this, SipSettingsActivity::class.java))
+            }
+        }
         balancePill.setOnClickListener { refreshBalance(showFeedback = true) }
         findViewById<ImageButton>(R.id.settings_button).setOnClickListener {
             startActivity(Intent(this, SipSettingsActivity::class.java))

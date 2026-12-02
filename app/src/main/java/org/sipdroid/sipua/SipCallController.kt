@@ -268,6 +268,12 @@ object SipCallController : SipCallbacks {
         SipNative.onNetworkChanged()
     }
 
+    fun refreshCallService() {
+        if (callState != STATE_IDLE) {
+            updateService()
+        }
+    }
+
     fun isRegistered(): Boolean = registered
 
     fun isConfigured(): Boolean = configured

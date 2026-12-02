@@ -250,6 +250,14 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         super.onStop()
     }
 
+    override fun onResume() {
+        super.onResume()
+        val state = SipCallController.currentCallState()
+        if (state != SipCallController.STATE_IDLE && state != SipCallController.STATE_INCOMING) {
+            SipCallController.refreshCallService()
+        }
+    }
+
     override fun onRegistrationState(registered: Boolean, reason: String) {
     }
 

@@ -1,5 +1,6 @@
 package org.sipdroid.sipua
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,11 +8,13 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 
 /**
  * One foreground service for the whole account lifetime.
@@ -62,6 +65,8 @@ class SipCallService : Service() {
         }
     }
 
+    private var cpuWakeLock: PowerManager.WakeLock? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -69,18 +74,33 @@ class SipCallService : Service() {
         createChannels()
     }
 
+    override fun onDestroy() {
+        releaseCallWakeLock()
+        super.onDestroy()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val manager = getSystemService(NotificationManager::class.java)
         when (intent?.action) {
             ACTION_STATUS -> {
+                releaseCallWakeLock()
                 manager?.cancel(NOTIFICATION_CALL)
-                startForegroundCompat(NOTIFICATION_STATUS, statusNotification())
+                startForegroundCompat(
+                    NOTIFICATION_STATUS,
+                    statusNotification(),
+                    includeMicrophone = false,
+                )
             }
             ACTION_CALL -> {
+                acquireCallWakeLock()
                 manager?.cancel(NOTIFICATION_STATUS)
                 val caller = intent.getStringExtra(EXTRA_CALLER).orEmpty()
                 val incoming = intent.getBooleanExtra(EXTRA_INCOMING, false)
-                startForegroundCompat(NOTIFICATION_CALL, callNotification(caller, incoming))
+                startForegroundCompat(
+                    NOTIFICATION_CALL,
+                    callNotification(caller, incoming),
+                    includeMicrophone = !incoming,
+                )
             }
             ACTION_ANSWER -> {
                 SipCallController.answer()
@@ -98,7 +118,50 @@ class SipCallService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startForegroundCompat(id: Int, notification: Notification) {
+    private fun acquireCallWakeLock() {
+        val lock = cpuWakeLock ?: (getSystemService(Context.POWER_SERVICE) as? PowerManager)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sipdroid:call_cpu")
+            ?.apply { setReferenceCounted(false) }
+            ?.also { cpuWakeLock = it }
+            ?: return
+        if (!lock.isHeld) {
+            try {
+                lock.acquire(4 * 60 * 60 * 1000L)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun releaseCallWakeLock() {
+        val lock = cpuWakeLock ?: return
+        if (lock.isHeld) {
+            try {
+                lock.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun startForegroundCompat(
+        id: Int,
+        notification: Notification,
+        includeMicrophone: Boolean,
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            includeMicrophone &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) {
+            try {
+                startForeground(
+                    id,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                )
+                return
+            } catch (_: SecurityException) {
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
         } else {
