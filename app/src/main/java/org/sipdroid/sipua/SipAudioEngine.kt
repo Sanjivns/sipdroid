@@ -3,6 +3,7 @@ package org.sipdroid.sipua
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
@@ -64,9 +65,72 @@ class SipAudioEngine(context: Context) {
     private var audioFocusRequest: AudioFocusRequest? = null
 
     @Volatile
+    private var onRouteChanged: (() -> Unit)? = null
+
+    private var deviceCallbackRegistered = false
+    private val knownWiredOrUsbIds = mutableSetOf<Int>()
+
+    private val deviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            val notify: Boolean
+            synchronized(guard) {
+                var newWired = false
+                var newBt = false
+                for (device in addedDevices) {
+                    if (device.isSink &&
+                        isWiredOrUsbOutput(device.type) &&
+                        knownWiredOrUsbIds.add(device.id)
+                    ) {
+                        newWired = true
+                    }
+                    if (isBluetoothCommDevice(device.type)) {
+                        newBt = true
+                    }
+                }
+                if (newWired) {
+                    speakerOn = false
+                    bluetoothOn = false
+                    if (running) applyCommunicationDevice()
+                }
+                notify = newWired || newBt
+            }
+            if (notify) onRouteChanged?.invoke()
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            val notify: Boolean
+            synchronized(guard) {
+                var removedWired = false
+                var removedBt = false
+                for (device in removedDevices) {
+                    val wasKnown = knownWiredOrUsbIds.remove(device.id)
+                    if (wasKnown || (device.isSink && isWiredOrUsbOutput(device.type))) {
+                        removedWired = true
+                    }
+                    if (isBluetoothCommDevice(device.type)) {
+                        removedBt = true
+                    }
+                }
+                if (removedBt && !hasBluetoothHeadsetLocked()) {
+                    bluetoothOn = false
+                }
+                if ((removedWired || removedBt) && running) {
+                    applyCommunicationDevice()
+                }
+                notify = removedWired || removedBt
+            }
+            if (notify) onRouteChanged?.invoke()
+        }
+    }
+
+    @Volatile
     private var rxRecentEnv = 0f
 
     private var txEchoGain = 1f
+
+    fun setOnRouteChangedListener(listener: (() -> Unit)?) {
+        onRouteChanged = listener
+    }
 
     /** Enters communication mode and starts both directions. */
     fun start() {
@@ -79,6 +143,7 @@ class SipAudioEngine(context: Context) {
                 requestCallAudioFocus()
                 @Suppress("DEPRECATION")
                 audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                registerDeviceCallback()
                 applyCommunicationDevice()
                 createTrack()
                 createRecord()
@@ -153,17 +218,44 @@ class SipAudioEngine(context: Context) {
     fun isBluetoothOn(): Boolean = bluetoothOn
 
     fun hasBluetoothHeadset(): Boolean = synchronized(guard) {
+        hasBluetoothHeadsetLocked()
+    }
+
+    private fun hasBluetoothHeadsetLocked(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            audioManager.availableCommunicationDevices.any {
-                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-            }
+            audioManager.availableCommunicationDevices.any { isBluetoothCommDevice(it.type) }
         } else {
-            false
+            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+                isBluetoothCommDevice(it.type)
+            }
         }
+
+    private fun isWiredOrUsbOutput(type: Int): Boolean =
+        type == AudioDeviceInfo.TYPE_USB_HEADSET ||
+            type == AudioDeviceInfo.TYPE_USB_DEVICE ||
+            type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+            type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+
+    private fun isBluetoothCommDevice(type: Int): Boolean =
+        type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+
+    private fun registerDeviceCallback() {
+        if (deviceCallbackRegistered) return
+        knownWiredOrUsbIds.clear()
+        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .filter { it.isSink && isWiredOrUsbOutput(it.type) }
+            .mapTo(knownWiredOrUsbIds) { it.id }
+        audioManager.registerAudioDeviceCallback(deviceCallback, null)
+        deviceCallbackRegistered = true
+    }
+
+    private fun unregisterDeviceCallback() {
+        if (!deviceCallbackRegistered) return
+        audioManager.unregisterAudioDeviceCallback(deviceCallback)
+        knownWiredOrUsbIds.clear()
+        deviceCallbackRegistered = false
     }
 
     /** Mute is implemented in the Rust RTP sender as comfort silence. */
@@ -445,14 +537,54 @@ class SipAudioEngine(context: Context) {
     private fun applyCommunicationDevice() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val devices = audioManager.availableCommunicationDevices
-            val desired = when {
-                bluetoothOn && devices.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO } ->
-                    AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-                speakerOn -> AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-                else -> AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+            val btDevice = if (bluetoothOn) {
+                devices.firstOrNull { isBluetoothCommDevice(it.type) }
+            } else {
+                null
             }
-            devices.firstOrNull { it.type == desired }?.let {
-                audioManager.setCommunicationDevice(it)
+            val speakerDevice = if (btDevice == null && speakerOn) {
+                devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            } else {
+                null
+            }
+            if (btDevice != null) {
+                val ok = audioManager.setCommunicationDevice(btDevice)
+                log("audio route -> comm type=${btDevice.type} name=${btDevice.productName} ok=$ok")
+                return
+            }
+            if (speakerDevice != null) {
+                val ok = audioManager.setCommunicationDevice(speakerDevice)
+                log("audio route -> comm type=${speakerDevice.type} name=${speakerDevice.productName} ok=$ok")
+                return
+            }
+            val wiredPriority = intArrayOf(
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_USB_DEVICE,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            )
+            var wiredDevice: AudioDeviceInfo? = null
+            for (type in wiredPriority) {
+                wiredDevice = devices.firstOrNull { it.type == type }
+                if (wiredDevice != null) break
+            }
+            if (wiredDevice != null) {
+                val ok = audioManager.setCommunicationDevice(wiredDevice)
+                log("audio route -> comm type=${wiredDevice.type} name=${wiredDevice.productName} ok=$ok")
+                if (!ok) {
+                    audioManager.clearCommunicationDevice()
+                }
+            } else if (audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                    .any { it.isSink && isWiredOrUsbOutput(it.type) }
+            ) {
+                audioManager.clearCommunicationDevice()
+                log("audio route -> system default (wired/USB output detected)")
+            } else {
+                val earpiece = devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+                if (earpiece != null) {
+                    val ok = audioManager.setCommunicationDevice(earpiece)
+                    log("audio route -> comm type=${earpiece.type} name=${earpiece.productName} ok=$ok")
+                }
             }
         } else {
             @Suppress("DEPRECATION")
@@ -486,6 +618,7 @@ class SipAudioEngine(context: Context) {
     }
 
     private fun restoreNormalMode() {
+        unregisterDeviceCallback()
         abandonCallAudioFocus()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             audioManager.clearCommunicationDevice()

@@ -30,6 +30,8 @@ object SipCallController : SipCallbacks {
         fun onRecordingState(recording: Boolean) {}
 
         fun onCallHistoryUpdated() {}
+
+        fun onAudioRouteChanged() {}
     }
 
     const val STATE_IDLE = 0
@@ -124,8 +126,14 @@ object SipCallController : SipCallbacks {
             if (initialized) return
             val application = context.applicationContext
             appContext = application
-            audio = SipAudioEngine(application).also {
-                it.setAudioEffectsEnabled(audioEffectsEnabled(application))
+            audio = SipAudioEngine(application).also { engine ->
+                engine.setAudioEffectsEnabled(audioEffectsEnabled(application))
+                engine.setOnRouteChangedListener {
+                    speakerOn = engine.isSpeakerOn()
+                    for (listener in listeners) {
+                        listener.onAudioRouteChanged()
+                    }
+                }
             }
             SipNative.init(this)
             SipNative.setCodecPreference(codecPreference(application))
@@ -245,7 +253,7 @@ object SipCallController : SipCallbacks {
         audio?.setSpeaker(on)
     }
 
-    fun isSpeakerOn(): Boolean = speakerOn
+    fun isSpeakerOn(): Boolean = audio?.isSpeakerOn() ?: speakerOn
 
     fun setBluetooth(on: Boolean) {
         if (on) speakerOn = false

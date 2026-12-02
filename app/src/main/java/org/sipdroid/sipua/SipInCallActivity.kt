@@ -264,6 +264,16 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         runOnUiThread { updateRecordingUi(recording) }
     }
 
+    override fun onAudioRouteChanged() {
+        runOnUiThread {
+            bluetoothContainer.visibility =
+                if (SipCallController.hasBluetooth()) View.VISIBLE else View.GONE
+            bluetooth = SipCallController.isBluetoothOn()
+            setToggle(findViewById(R.id.ctrl_speaker), SipCallController.isSpeakerOn())
+            setToggle(findViewById(R.id.ctrl_bluetooth), bluetooth)
+        }
+    }
+
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
         moveTaskToBack(true)
