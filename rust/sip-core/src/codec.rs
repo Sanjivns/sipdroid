@@ -163,10 +163,7 @@ mod tests {
         assert_eq!(CodecPreference::parse("pcmu_first"), CodecPreference::PcmuFirst);
         assert_eq!(CodecPreference::parse("unknown"), CodecPreference::Auto);
         assert_eq!(CodecPreference::Auto.offered(), &[Codec::Pcma, Codec::Pcmu]);
-        assert_eq!(
-            CodecPreference::PcmuFirst.offered(),
-            &[Codec::Pcmu, Codec::Pcma]
-        );
+        assert_eq!(CodecPreference::PcmuFirst.offered(), &[Codec::Pcmu, Codec::Pcma]);
         assert!(CodecPreference::PcmaOnly.allows(Codec::Pcma));
         assert!(!CodecPreference::PcmaOnly.allows(Codec::Pcmu));
     }

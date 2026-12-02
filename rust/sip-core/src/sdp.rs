@@ -503,8 +503,6 @@ a=sendrecv\r\n";
         let both = Sdp::parse(OFFER).unwrap();
         let picked = both.negotiate_with(None, CodecPreference::PcmuOnly).unwrap();
         assert_eq!(picked.codec, Codec::Pcmu);
-        assert!(both
-            .negotiate_with(None, CodecPreference::PcmaOnly)
-            .is_some());
+        assert!(both.negotiate_with(None, CodecPreference::PcmaOnly).is_some());
     }
 }
