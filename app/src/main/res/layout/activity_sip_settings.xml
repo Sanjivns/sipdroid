@@ -23,7 +23,7 @@
             android:contentDescription="@string/menu_back"
             android:padding="12dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_vec_backspace"
+            android:src="@drawable/ic_vec_arrow_back"
             android:tint="@color/text_primary" />
 
         <TextView
@@ -49,6 +49,8 @@
             android:paddingBottom="40dp">
 
             <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 style="@style/Text.Sipdroid.Section"
                 android:text="ACCOUNTS" />
 
@@ -134,6 +136,8 @@
             </LinearLayout>
 
             <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 style="@style/Text.Sipdroid.Section"
                 android:text="CALLING &amp; AUDIO" />
 
@@ -216,6 +220,8 @@
             </LinearLayout>
 
             <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 style="@style/Text.Sipdroid.Section"
                 android:text="NETWORK &amp; SYSTEM" />
 
@@ -292,6 +298,8 @@
             </LinearLayout>
 
             <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 style="@style/Text.Sipdroid.Section"
                 android:text="NOTIFICATIONS" />
 

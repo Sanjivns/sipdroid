@@ -131,9 +131,22 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
             finish()
             return
         }
-        val label = name.ifBlank { uri }
+        val number = cleanSipNumber(uri)
+        val rawName = name.trim()
+        val cleanName = if (rawName.startsWith("sip:", ignoreCase = true) ||
+            rawName.startsWith("sips:", ignoreCase = true)
+        ) {
+            cleanSipNumber(rawName)
+        } else {
+            rawName
+        }
+        val label = cleanName.ifBlank { number }
         callerName.text = label
-        callerNumber.text = if (name.isNotBlank() && uri.isNotBlank()) uri else ""
+        val showNumber = cleanName.isNotBlank() &&
+            number.isNotBlank() &&
+            !cleanName.equals(number, ignoreCase = true)
+        callerNumber.text = if (showNumber) number else ""
+        callerNumber.visibility = if (showNumber) View.VISIBLE else View.GONE
         avatarText.text = SipRecents.initial(label)
         (avatarBackground.background as? android.graphics.drawable.GradientDrawable)?.let {
             it.setColor(SipRecents.avatarColor(label))
@@ -173,6 +186,19 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         }
         held = state == SipCallController.STATE_HOLD
         setToggle(findViewById(R.id.ctrl_hold), held)
+    }
+
+    private fun cleanSipNumber(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val withoutScheme = when {
+            trimmed.startsWith("sips:", ignoreCase = true) -> trimmed.substring(5)
+            trimmed.startsWith("sip:", ignoreCase = true) -> trimmed.substring(4)
+            else -> trimmed
+        }
+        val beforeParams = withoutScheme.substringBefore(';').substringBefore('?')
+        val user = beforeParams.substringBefore('@').trim()
+        return user.ifEmpty { trimmed }
     }
 
     private fun startChronometer() {
