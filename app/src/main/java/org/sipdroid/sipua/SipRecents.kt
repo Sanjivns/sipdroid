@@ -34,7 +34,15 @@ object SipRecents {
     )
 
     fun load(context: Context, limit: Int = 60): List<RecentCall> {
-        val calls = ArrayList<RecentCall>()
+        val raw = ArrayList<RecentCall>()
+        val dbCalls = try {
+            SipCallStatsDb.get(context).getRecentCalls(limit)
+        } catch (error: Exception) {
+            android.util.Log.w("SipRecents", "stats db unavailable: ${error.message}")
+            emptyList()
+        }
+        raw.addAll(dbCalls)
+
         val projection = arrayOf(
             CallLog.Calls.NUMBER,
             CallLog.Calls.CACHED_NAME,
@@ -53,31 +61,45 @@ object SipRecents {
                 val nameIndex = cursor.getColumnIndex(CallLog.Calls.CACHED_NAME)
                 val typeIndex = cursor.getColumnIndex(CallLog.Calls.TYPE)
                 val dateIndex = cursor.getColumnIndex(CallLog.Calls.DATE)
-                while (cursor.moveToNext() && calls.size < limit) {
+                var count = 0
+                while (cursor.moveToNext() && count < limit) {
                     val number = cursor.getString(numberIndex).orEmpty()
                     if (number.isEmpty()) continue
                     val name = cursor.getString(nameIndex)
                     val type = cursor.getInt(typeIndex)
                     val date = cursor.getLong(dateIndex)
-                    val previous = calls.lastOrNull()
-                    if (previous != null &&
-                        previous.number == number &&
-                        previous.type == type &&
-                        previous.count < 99
-                    ) {
-                        calls[calls.size - 1] = previous.copy(
-                            count = previous.count + 1,
-                            date = maxOf(previous.date, date),
-                        )
-                    } else {
-                        calls.add(RecentCall(number, name, 1, type, date))
-                    }
+                    raw.add(RecentCall(number, name, 1, type, date))
+                    count++
                 }
             }
         } catch (error: SecurityException) {
             android.util.Log.w("SipRecents", "call log permission denied")
         } catch (error: Exception) {
             android.util.Log.w("SipRecents", "call log unavailable: ${error.message}")
+        }
+
+        raw.sortByDescending { it.date }
+
+        val calls = ArrayList<RecentCall>()
+        for (entry in raw) {
+            if (calls.size >= limit) break
+            val previous = calls.lastOrNull()
+            val normEntry = SipCallStatsDb.cleanSipNumber(entry.number)
+            val normPrev = previous?.let { SipCallStatsDb.cleanSipNumber(it.number) }
+            if (previous != null &&
+                normPrev == normEntry &&
+                previous.type == entry.type &&
+                previous.count < 99
+            ) {
+                calls[calls.size - 1] = previous.copy(
+                    name = previous.name?.takeIf { it.isNotBlank() }
+                        ?: entry.name?.takeIf { it.isNotBlank() },
+                    count = previous.count + 1,
+                    date = maxOf(previous.date, entry.date),
+                )
+            } else {
+                calls.add(entry)
+            }
         }
         return calls
     }

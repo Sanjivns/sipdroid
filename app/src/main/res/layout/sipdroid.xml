@@ -155,7 +155,7 @@
                 </LinearLayout>
             </FrameLayout>
 
-            <!-- PenguinOS Liquid Glass Keypad Panel -->
+            <!-- PenguinOS Liquid Glass Keypad & Contacts Panel -->
             <LinearLayout
                 android:id="@+id/keypad_panel"
                 android:layout_width="match_parent"
@@ -166,19 +166,62 @@
                 android:paddingBottom="96dp"
                 android:visibility="gone">
 
-                <!-- Optional SIP URI input (toggled via keyboard icon) -->
-                <org.sipdroid.sipua.ui.InstantAutoCompleteTextView
-                    android:id="@+id/txt_callee"
+                <!-- Full Contacts search view (toggled via keyboard icon) -->
+                <LinearLayout
+                    android:id="@+id/contacts_search_panel"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    style="@style/Widget.Sipdroid.Input"
-                    android:text=""
-                    android:visibility="gone"
-                    android:singleLine="true"
-                    android:hint="@string/hint"
-                    android:inputType="textEmailAddress"
-                    android:imeOptions="actionSend" />
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <EditText
+                        android:id="@+id/contacts_search_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="8dp"
+                        style="@style/Widget.Sipdroid.Input"
+                        android:hint="Search contacts or SIP address"
+                        android:singleLine="true"
+                        android:inputType="textNoSuggestions"
+                        android:importantForAutofill="no"
+                        android:imeOptions="actionSearch" />
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1">
+
+                        <ListView
+                            android:id="@+id/contacts_list"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:divider="@null"
+                            android:dividerHeight="0dp"
+                            android:listSelector="@android:color/transparent"
+                            android:scrollbars="none"
+                            android:cacheColorHint="@android:color/transparent" />
+
+                        <TextView
+                            android:id="@+id/contacts_empty"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:text="No contacts found"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="15sp"
+                            android:visibility="gone" />
+                    </FrameLayout>
+                </LinearLayout>
+
+                <!-- Dialpad container -->
+                <LinearLayout
+                    android:id="@+id/dialpad_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
 
                 <!-- PenguinOS/iOS number display anchored cleanly above the dialpad -->
                 <LinearLayout
@@ -189,7 +232,7 @@
                     android:paddingBottom="26dp"
                     android:orientation="vertical">
 
-                    <org.sipdroid.sipua.ui.InstantAutoCompleteTextView
+                    <EditText
                         android:id="@+id/txt_callee2"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -205,6 +248,7 @@
                         android:ellipsize="start"
                         android:hint=""
                         android:inputType="phone"
+                        android:importantForAutofill="no"
                         android:imeOptions="actionSend" />
                 </LinearLayout>
 
@@ -284,6 +328,7 @@
                         <TextView style="@style/Widget.Sipdroid.KeyDigit" android:text="#" />
                     </LinearLayout>
                 </LinearLayout>
+                </LinearLayout>
 
                 <!-- PenguinOS Action Row (102dp columns match 76dp + 13dp + 13dp keys) -->
                 <LinearLayout
@@ -308,7 +353,7 @@
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_vec_keyboard"
                             android:tint="@color/text_secondary"
-                            android:contentDescription="@string/hint" />
+                            android:contentDescription="Contacts" />
                     </FrameLayout>
 
                     <FrameLayout

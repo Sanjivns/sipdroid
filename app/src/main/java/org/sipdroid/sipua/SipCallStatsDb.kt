@@ -261,6 +261,30 @@ class SipCallStatsDb private constructor(context: Context) :
         return result
     }
 
+    fun getRecentCalls(limit: Int = 60): List<RecentCall> {
+        val result = ArrayList<RecentCall>()
+        val sql = """
+            SELECT number, display_name, direction, started_at
+            FROM $TABLE
+            ORDER BY started_at DESC
+            LIMIT ?
+        """.trimIndent()
+        readableDatabase.rawQuery(sql, arrayOf(limit.toString())).use { cursor ->
+            while (cursor.moveToNext()) {
+                val number = cursor.getString(0).orEmpty()
+                if (number.isBlank()) continue
+                val name = cursor.getString(1).orEmpty().takeIf { it.isNotBlank() && it != number }
+                val type = when (cursor.getInt(2)) {
+                    DIR_INCOMING -> CallLog.Calls.INCOMING_TYPE
+                    DIR_MISSED -> CallLog.Calls.MISSED_TYPE
+                    else -> CallLog.Calls.OUTGOING_TYPE
+                }
+                result.add(RecentCall(number, name, 1, type, cursor.getLong(3)))
+            }
+        }
+        return result
+    }
+
     fun getRecordings(limit: Int = 100): List<CallRecording> {
         val result = ArrayList<CallRecording>()
         val sql = """

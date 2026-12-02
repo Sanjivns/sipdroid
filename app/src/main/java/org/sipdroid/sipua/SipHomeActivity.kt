@@ -2,6 +2,7 @@ package org.sipdroid.sipua
 
 import android.Manifest
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -10,9 +11,14 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.TypedValue
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -70,15 +76,22 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     private lateinit var statsRecordingsContainer: LinearLayout
     private lateinit var statsRecordingsEmpty: TextView
     private lateinit var numberDisplay: EditText
-    private lateinit var sipInput: EditText
+    private lateinit var dialpadContainer: View
+    private lateinit var contactsSearchPanel: View
+    private lateinit var contactsSearchInput: EditText
+    private lateinit var contactsList: ListView
+    private lateinit var contactsEmpty: TextView
+    private lateinit var sipModeButton: ImageButton
     private lateinit var deleteKey: ImageButton
     private lateinit var adapter: SipRecentsAdapter
+    private lateinit var contactsAdapter: SipContactsAdapter
     private lateinit var recentList: ListView
     private lateinit var recentEmpty: View
 
     private var lastCallState = SipCallController.STATE_IDLE
     private var selectedTab = TAB_RECENTS
     private var selectedPeriodDays = 0
+    private var contactsMode = false
     private var mediaPlayer: MediaPlayer? = null
     private var playingRecordingId: Long? = null
     private var pendingNotificationInstall = false
@@ -90,6 +103,10 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         SipCallController.initialize(this)
         adapter = SipRecentsAdapter(this) { call -> startCall(call.number, call.name.orEmpty()) }
         recentList.adapter = adapter
+        contactsAdapter = SipContactsAdapter(this) { contact ->
+            startCall(contact.number, contact.name)
+        }
+        contactsList.adapter = contactsAdapter
         wireTopBar()
         wireTabs()
         wireStatsPeriods()
@@ -139,7 +156,12 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         statsRecordingsContainer = findViewById(R.id.stats_recordings_container)
         statsRecordingsEmpty = findViewById(R.id.stats_recordings_empty)
         numberDisplay = findViewById(R.id.txt_callee2)
-        sipInput = findViewById(R.id.txt_callee)
+        dialpadContainer = findViewById(R.id.dialpad_container)
+        contactsSearchPanel = findViewById(R.id.contacts_search_panel)
+        contactsSearchInput = findViewById(R.id.contacts_search_input)
+        contactsList = findViewById(R.id.contacts_list)
+        contactsEmpty = findViewById(R.id.contacts_empty)
+        sipModeButton = findViewById(R.id.sip_mode_button)
         deleteKey = findViewById(R.id.kdel)
         recentList = findViewById(R.id.recent_list)
         recentEmpty = findViewById(R.id.recent_empty)
@@ -184,6 +206,10 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         selectedTab = tab
         if (tab != TAB_STATS) {
             stopPlayback()
+        }
+        if (tab != TAB_KEYPAD) {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                ?.hideSoftInputFromWindow(contactsSearchInput.windowToken, 0)
         }
         recentsPanel.visibility = if (tab == TAB_RECENTS) View.VISIBLE else View.GONE
         keypadPanel.visibility = if (tab == TAB_KEYPAD) View.VISIBLE else View.GONE
@@ -233,18 +259,92 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
 
     private fun wireActions() {
         findViewById<ImageButton>(R.id.call_button).setOnClickListener {
-            val target = if (sipInput.visibility == View.VISIBLE) {
-                sipInput.text.toString().trim()
-            } else {
-                numberDisplay.text.toString().trim()
+            callFromCurrentInput()
+        }
+        sipModeButton.setOnClickListener {
+            setContactsMode(!contactsMode)
+        }
+        contactsSearchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                contactsAdapter.filter(s?.toString().orEmpty())
+                updateContactsEmpty()
             }
-            startCall(target)
+        })
+        contactsSearchInput.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH ||
+                actionId == EditorInfo.IME_ACTION_SEND ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            ) {
+                callFromCurrentInput()
+                true
+            } else {
+                false
+            }
         }
-        findViewById<ImageButton>(R.id.sip_mode_button).setOnClickListener {
-            val show = sipInput.visibility != View.VISIBLE
-            sipInput.visibility = if (show) View.VISIBLE else View.GONE
-            if (show) sipInput.requestFocus() else numberDisplay.requestFocus()
+    }
+
+    private fun callFromCurrentInput() {
+        if (contactsMode) {
+            val raw = contactsSearchInput.text.toString().trim()
+            val top = contactsAdapter.topMatch()
+            val looksLikeDialable = raw.isNotEmpty() && (
+                raw.contains('@') ||
+                    raw.startsWith("sip:", ignoreCase = true) ||
+                    raw.all { it.isDigit() || it in "+*#- ()" }
+                )
+            if (looksLikeDialable) {
+                startCall(raw)
+            } else if (top != null) {
+                startCall(top.number, top.name)
+            }
+            return
         }
+        startCall(numberDisplay.text.toString().trim())
+    }
+
+    private fun setContactsMode(enabled: Boolean) {
+        contactsMode = enabled
+        contactsSearchPanel.visibility = if (enabled) View.VISIBLE else View.GONE
+        dialpadContainer.visibility = if (enabled) View.GONE else View.VISIBLE
+        deleteKey.visibility = if (enabled) View.INVISIBLE else {
+            if (numberDisplay.text.isNullOrEmpty()) View.INVISIBLE else View.VISIBLE
+        }
+        sipModeButton.imageTintList = tint(if (enabled) R.color.accent_blue else R.color.text_secondary)
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        if (enabled) {
+            loadContactsAsync()
+            contactsSearchInput.requestFocus()
+            imm?.showSoftInput(contactsSearchInput, InputMethodManager.SHOW_IMPLICIT)
+        } else {
+            imm?.hideSoftInputFromWindow(contactsSearchInput.windowToken, 0)
+        }
+    }
+
+    private fun loadContactsAsync() {
+        statsExecutor.execute {
+            val loaded = SipContacts.load(this)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                contactsAdapter.submit(loaded)
+                updateContactsEmpty()
+            }
+        }
+    }
+
+    private fun updateContactsEmpty() {
+        if (!contactsMode) return
+        val hasPerm = checkSelfPermission(Manifest.permission.READ_CONTACTS) ==
+            PackageManager.PERMISSION_GRANTED
+        contactsEmpty.text = if (!hasPerm) {
+            "Contacts permission required"
+        } else if (contactsSearchInput.text.isNullOrBlank()) {
+            "No contacts on device"
+        } else {
+            "No matching contacts"
+        }
+        contactsEmpty.visibility = if (contactsAdapter.count == 0) View.VISIBLE else View.GONE
     }
 
     private fun startCall(target: String, displayName: String = "") {
@@ -275,7 +375,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
 
     private fun updateDeleteVisibility() {
         deleteKey.visibility =
-            if (numberDisplay.text.isNullOrEmpty()) View.INVISIBLE else View.VISIBLE
+            if (contactsMode || numberDisplay.text.isNullOrEmpty()) View.INVISIBLE else View.VISIBLE
     }
 
     private fun updateNumberSize() {
@@ -573,6 +673,9 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         if (selectedTab == TAB_STATS) {
             refreshStats()
         }
+        if (contactsMode) {
+            loadContactsAsync()
+        }
         updateDeleteVisibility()
         SipAppUpdater.resumePendingInstall(this)
         val st = SipAppUpdater.currentState()
@@ -610,6 +713,25 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     }
 
     override fun onMediaActive(active: Boolean, sampleRate: Int) {
+    }
+
+    override fun onCallHistoryUpdated() {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            refreshRecents()
+            if (selectedTab == TAB_STATS) {
+                refreshStats()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onBackPressed() {
+        if (selectedTab == TAB_KEYPAD && contactsMode) {
+            setContactsMode(false)
+            return
+        }
+        super.onBackPressed()
     }
 
     private fun color(resource: Int): Int = getColor(resource)

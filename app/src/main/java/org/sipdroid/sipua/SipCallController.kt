@@ -28,6 +28,8 @@ object SipCallController : SipCallbacks {
         fun onMediaActive(active: Boolean, sampleRate: Int)
 
         fun onRecordingState(recording: Boolean) {}
+
+        fun onCallHistoryUpdated() {}
     }
 
     const val STATE_IDLE = 0
@@ -496,6 +498,9 @@ object SipCallController : SipCallbacks {
                         durationSec = durationSec,
                         recordingPath = finalRecordingPath,
                     )
+                    for (listener in listeners) {
+                        listener.onCallHistoryUpdated()
+                    }
                 }
             }
         }

@@ -10,8 +10,8 @@ use crate::codec::FRAME_SAMPLES;
 
 pub const MIN_TARGET_PACKETS: usize = 2; // 40 ms
 pub const DEFAULT_TARGET_PACKETS: usize = 3; // 60 ms
-pub const MAX_TARGET_PACKETS: usize = 8; // 160 ms
-pub const MAX_QUEUE_PACKETS: usize = 8; // 160 ms hard cap
+pub const MAX_TARGET_PACKETS: usize = 10; // 200 ms
+pub const MAX_QUEUE_PACKETS: usize = 12; // 240 ms hard cap
 
 const MAX_START_PULLS: u32 = 5;
 const DEEP_PULLS_TO_SHRINK: u32 = 50;
@@ -42,6 +42,9 @@ impl JitterFrame {
 pub struct JitterBuffer {
     queue: VecDeque<(u16, [i16; FRAME_SAMPLES])>,
     next_sequence: Option<u16>,
+    last_frame: [i16; FRAME_SAMPLES],
+    consecutive_missing: u32,
+    consecutive_late: u32,
     started: bool,
     start_pulls: u32,
     deep_pulls: u32,
@@ -63,6 +66,9 @@ impl JitterBuffer {
         Self {
             queue: VecDeque::with_capacity(MAX_QUEUE_PACKETS),
             next_sequence: None,
+            last_frame: [0; FRAME_SAMPLES],
+            consecutive_missing: 0,
+            consecutive_late: 0,
             started: false,
             start_pulls: 0,
             deep_pulls: 0,
@@ -75,26 +81,40 @@ impl JitterBuffer {
     }
 
     pub fn push(&mut self, sequence: u16, samples: [i16; FRAME_SAMPLES]) {
-        let Some(expected) = self.next_sequence else {
+        let Some(mut expected) = self.next_sequence else {
             self.next_sequence = Some(sequence);
             self.queue.push_back((sequence, samples));
             self.maybe_start();
             return;
         };
 
-        let distance = sequence.wrapping_sub(expected) as i16;
+        let mut distance = sequence.wrapping_sub(expected) as i16;
         if distance < 0 {
             self.late += 1;
+            self.consecutive_late += 1;
+            if self.consecutive_late >= 5 {
+                self.resync_to(sequence, samples);
+            }
             return;
         }
+        if distance > 50 {
+            self.resync_to(sequence, samples);
+            return;
+        }
+        self.consecutive_late = 0;
         if self.queue.iter().any(|(queued, _)| *queued == sequence) {
             self.duplicates += 1;
             return;
         }
         if self.queue.len() >= MAX_QUEUE_PACKETS {
-            // A long burst: keep the already-ordered audio, drop the excess.
+            // A long burst: drop the oldest queued audio so newer frames keep flowing.
+            self.queue.pop_front();
             self.dropped += 1;
-            return;
+            if let Some((front_seq, _)) = self.queue.front() {
+                expected = *front_seq;
+                self.next_sequence = Some(expected);
+                distance = sequence.wrapping_sub(expected) as i16;
+            }
         }
 
         let position = self
@@ -129,6 +149,8 @@ impl JitterBuffer {
             .unwrap_or(false)
         {
             let (_, samples) = self.queue.pop_front().expect("front exists");
+            self.last_frame = samples;
+            self.consecutive_missing = 0;
             self.next_sequence = Some(expected.wrapping_add(1));
             self.track_depth();
             return JitterFrame {
@@ -137,12 +159,34 @@ impl JitterBuffer {
             };
         }
 
-        // A gap. Advance by one frame and emit silence; subsequent pulls do the
-        // same until the sequence catches up with the next queued packet.
+        // A gap. Fade short packet loss smoothly instead of inserting harsh zero pops.
         self.missing += 1;
+        self.consecutive_missing += 1;
         self.target = (self.target + 1).min(MAX_TARGET_PACKETS);
         self.next_sequence = Some(expected.wrapping_add(1));
-        JitterFrame::silent(JitterStatus::Missing)
+        if self.consecutive_missing <= 3 {
+            for sample in &mut self.last_frame {
+                *sample = ((i32::from(*sample) * 3) / 4) as i16;
+            }
+            JitterFrame {
+                samples: self.last_frame,
+                status: JitterStatus::Missing,
+            }
+        } else {
+            self.last_frame = [0; FRAME_SAMPLES];
+            JitterFrame::silent(JitterStatus::Missing)
+        }
+    }
+
+    fn resync_to(&mut self, sequence: u16, samples: [i16; FRAME_SAMPLES]) {
+        self.queue.clear();
+        self.next_sequence = Some(sequence);
+        self.started = false;
+        self.start_pulls = 0;
+        self.consecutive_late = 0;
+        self.consecutive_missing = 0;
+        self.queue.push_back((sequence, samples));
+        self.maybe_start();
     }
 
     pub fn reset(&mut self) {
@@ -287,5 +331,33 @@ mod tests {
         assert!(!jitter.is_playing());
         assert_eq!(jitter.queued_packets(), 0);
         assert_eq!(jitter.pull().status, JitterStatus::Buffering);
+    }
+
+    #[test]
+    fn conceals_short_packet_loss_and_fades_to_silence() {
+        let mut jitter = JitterBuffer::new();
+        jitter.push(1, frame(1000));
+        jitter.push(2, frame(1000));
+        jitter.push(3, frame(1000));
+        assert_eq!(jitter.pull().samples[0], 1000);
+        assert_eq!(jitter.pull().samples[0], 1000);
+        assert_eq!(jitter.pull().samples[0], 1000);
+        assert_eq!(jitter.pull().samples[0], 750);
+        assert_eq!(jitter.pull().samples[0], 562);
+        assert_eq!(jitter.pull().samples[0], 421);
+        assert_eq!(jitter.pull().samples[0], 0);
+    }
+
+    #[test]
+    fn resyncs_after_sequence_jump() {
+        let mut jitter = JitterBuffer::new();
+        jitter.push(10, frame(10));
+        jitter.push(11, frame(11));
+        jitter.push(12, frame(12));
+        assert_eq!(jitter.pull().samples[0], 10);
+        jitter.push(500, frame(500));
+        jitter.push(501, frame(501));
+        jitter.push(502, frame(502));
+        assert_eq!(jitter.pull().samples[0], 500);
     }
 }

@@ -191,6 +191,10 @@ class SipAudioEngine(context: Context) {
     fun setAudioEffectsEnabled(enabled: Boolean) {
         synchronized(guard) {
             audioEffectsEnabled = enabled
+            if (enabled && running && echoCanceler == null && noiseSuppressor == null) {
+                val sessionId = record?.audioSessionId ?: 0
+                if (sessionId != 0) attachEffects(sessionId)
+            }
             try {
                 echoCanceler?.enabled = enabled
             } catch (_: Exception) {
@@ -245,7 +249,6 @@ class SipAudioEngine(context: Context) {
                     )
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .setBufferSizeInBytes(buffer)
-                    .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                     .build()
             } else {
                 @Suppress("DEPRECATION")
@@ -271,10 +274,10 @@ class SipAudioEngine(context: Context) {
     }
 
     private fun bufferSize(minimum: Int): Int =
-        max(if (minimum > 0) minimum else 0, FRAME_SAMPLES * 2 * 4)
+        max(if (minimum > 0) minimum else 0, FRAME_SAMPLES * 2 * 6)
 
     private fun attachEffects(sessionId: Int) {
-        if (sessionId == 0) return
+        if (sessionId == 0 || !audioEffectsEnabled) return
         try {
             if (AcousticEchoCanceler.isAvailable()) {
                 echoCanceler = AcousticEchoCanceler.create(sessionId)?.apply {

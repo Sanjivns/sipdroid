@@ -15,6 +15,7 @@ use rand::Rng;
 use tokio::net::{TcpStream, UdpSocket};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use tokio::sync::Notify;
 use tokio::time::{interval, MissedTickBehavior};
 
 use crate::codec::{CodecPreference, FRAME_SAMPLES};
@@ -27,7 +28,7 @@ use crate::sdp::Direction;
 
 const TICK_MS: u64 = 100;
 const FRAME_MS: u64 = 20;
-const RING_SAMPLES: usize = 960; // ~120 ms, rounded to a power of two
+const RING_SAMPLES: usize = 2048; // ~256 ms TX headroom, rounded to a power of two
 const TCP_BUFFER_LIMIT: usize = 256 * 1024;
 
 pub trait CoreCallbacks: Send + Sync {
@@ -65,8 +66,8 @@ struct Shared {
     media: Mutex<Option<ActiveMedia>>,
     jitter: Mutex<JitterBuffer>,
     dtmf: Mutex<VecDeque<QueuedDtmf>>,
-    rx: PcmRing,
     tx: PcmRing,
+    tx_notify: Notify,
     muted: AtomicBool,
 }
 
@@ -76,8 +77,8 @@ impl Shared {
             media: Mutex::new(None),
             jitter: Mutex::new(JitterBuffer::new()),
             dtmf: Mutex::new(VecDeque::new()),
-            rx: PcmRing::new(RING_SAMPLES),
             tx: PcmRing::new(RING_SAMPLES),
+            tx_notify: Notify::new(),
             muted: AtomicBool::new(false),
         }
     }
@@ -111,7 +112,7 @@ impl Shared {
     fn clear_media(&self) {
         let had_media = lock(&self.media).take().is_some();
         lock(&self.dtmf).clear();
-        self.rx.discard();
+        self.tx.discard();
         if had_media {
             lock(&self.jitter).reset();
         }
@@ -317,10 +318,24 @@ impl NativeCore {
 
     pub fn write_tx_pcm(&self, samples: &[i16]) {
         self.shared.tx.write(samples);
+        self.shared.tx_notify.notify_one();
     }
 
     pub fn read_rx_pcm(&self, out: &mut [i16]) -> usize {
-        self.shared.rx.read(out)
+        if out.len() < FRAME_SAMPLES {
+            return 0;
+        }
+        let Some(media) = self.shared.media() else {
+            out[..FRAME_SAMPLES].fill(0);
+            return FRAME_SAMPLES;
+        };
+        let frame = lock(&self.shared.jitter).pull();
+        if matches!(media.direction, Direction::SendRecv | Direction::RecvOnly) {
+            out[..FRAME_SAMPLES].copy_from_slice(&frame.samples);
+        } else {
+            out[..FRAME_SAMPLES].fill(0);
+        }
+        FRAME_SAMPLES
     }
 
     pub fn has_active_call(&self) -> bool {
@@ -677,87 +692,73 @@ fn spawn_tick_loop(
 }
 
 fn spawn_media(runtime: &Runtime, shared: Arc<Shared>, socket: Arc<UdpSocket>) {
-    let pump_shared = Arc::clone(&shared);
-    runtime.spawn(async move {
-        let mut ticker = interval(Duration::from_millis(FRAME_MS));
-        ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
-        let silence = [0i16; FRAME_SAMPLES];
-        loop {
-            ticker.tick().await;
-            let Some(media) = pump_shared.media() else {
-                continue;
-            };
-            let frame = lock(&pump_shared.jitter).pull();
-            let samples = if matches!(media.direction, Direction::SendRecv | Direction::RecvOnly) {
-                frame.samples
-            } else {
-                silence
-            };
-            pump_shared.rx.write(&samples);
-        }
-    });
-
     let rtp_shared = Arc::clone(&shared);
     runtime.spawn(async move {
         let mut sequence: u16 = rand::thread_rng().gen();
         let mut timestamp: u32 = rand::thread_rng().gen();
         let ssrc: u32 = rand::thread_rng().gen();
-        let mut ticker = interval(Duration::from_millis(FRAME_MS));
-        ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut pcm = [0i16; FRAME_SAMPLES];
         loop {
-            ticker.tick().await;
-            pcm.fill(0);
-            let mut filled = 0;
-            while filled < FRAME_SAMPLES {
-                let read = rtp_shared.tx.read(&mut pcm[filled..]);
-                if read == 0 {
-                    break;
-                }
-                filled += read;
+            tokio::select! {
+                _ = rtp_shared.tx_notify.notified() => {}
+                _ = tokio::time::sleep(Duration::from_millis(FRAME_MS)) => {}
             }
-            let Some(media) = rtp_shared.media() else {
-                continue;
-            };
-            if !matches!(media.direction, Direction::SendRecv | Direction::SendOnly) {
-                continue;
-            }
-            let destination = media
-                .learned
-                .unwrap_or(SocketAddr::new(media.endpoint.ip, media.endpoint.port));
-            if let Some(queued) = rtp_shared.take_dtmf() {
-                let packets = queued
-                    .tone
-                    .packets(sequence, timestamp, ssrc, queued.payload_type);
-                let count = packets.len() as u16;
-                for packet in packets {
-                    if let Err(error) = socket.send_to(&packet.to_bytes(), destination).await {
-                        log::debug!("RTP send to {destination}: {error}");
+            if let Some(media) = rtp_shared.media() {
+                if matches!(media.direction, Direction::SendRecv | Direction::SendOnly) {
+                    let destination = media
+                        .learned
+                        .unwrap_or(SocketAddr::new(media.endpoint.ip, media.endpoint.port));
+                    while let Some(queued) = rtp_shared.take_dtmf() {
+                        let tone = queued.tone;
+                        let pt = queued.payload_type;
+                        let packets = tone.packets(sequence, timestamp, ssrc, pt);
+                        let count = packets.len() as u16;
+                        for packet in packets {
+                            let bytes = packet.to_bytes();
+                            if let Err(error) = socket.send_to(&bytes, destination).await {
+                                log::debug!("RTP send to {destination}: {error}");
+                            }
+                        }
+                        sequence = sequence.wrapping_add(count);
+                        let advance = (u32::from(queued.tone.duration_ms) / 20).max(1) * 160;
+                        timestamp = timestamp.wrapping_add(advance);
                     }
                 }
-                sequence = sequence.wrapping_add(count);
-                let advance = (u32::from(queued.tone.duration_ms) / 20).max(1) * 160;
-                timestamp = timestamp.wrapping_add(advance);
-                continue;
             }
-            if rtp_shared.muted.load(Ordering::Relaxed) {
-                pcm.fill(0);
+            while rtp_shared.tx.len() >= FRAME_SAMPLES {
+                let read = rtp_shared.tx.read(&mut pcm);
+                if read < FRAME_SAMPLES {
+                    break;
+                }
+                let Some(media) = rtp_shared.media() else {
+                    continue;
+                };
+                if !matches!(media.direction, Direction::SendRecv | Direction::SendOnly) {
+                    continue;
+                }
+                if rtp_shared.muted.load(Ordering::Relaxed) {
+                    pcm.fill(0);
+                }
+                let destination = media
+                    .learned
+                    .unwrap_or(SocketAddr::new(media.endpoint.ip, media.endpoint.port));
+                let mut encoded = [0u8; FRAME_SAMPLES];
+                media.codec.encode(&pcm, &mut encoded);
+                let packet = RtpPacket {
+                    marker: false,
+                    payload_type: media.codec.payload_type(),
+                    sequence,
+                    timestamp,
+                    ssrc,
+                    payload: encoded.to_vec(),
+                };
+                let bytes = packet.to_bytes();
+                if let Err(error) = socket.send_to(&bytes, destination).await {
+                    log::debug!("RTP send to {destination}: {error}");
+                }
+                sequence = sequence.wrapping_add(1);
+                timestamp = timestamp.wrapping_add(FRAME_SAMPLES as u32);
             }
-            let mut encoded = [0u8; FRAME_SAMPLES];
-            media.codec.encode(&pcm, &mut encoded);
-            let packet = RtpPacket {
-                marker: false,
-                payload_type: media.codec.payload_type(),
-                sequence,
-                timestamp,
-                ssrc,
-                payload: encoded.to_vec(),
-            };
-            if let Err(error) = socket.send_to(&packet.to_bytes(), destination).await {
-                log::debug!("RTP send to {destination}: {error}");
-            }
-            sequence = sequence.wrapping_add(1);
-            timestamp = timestamp.wrapping_add(FRAME_SAMPLES as u32);
         }
     });
 }
