@@ -167,6 +167,11 @@
             android:authorities="${applicationId}.recordings"
             android:exported="false"
             android:grantUriPermissions="true" />
+        <provider
+            android:name=".SipUpdateProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 	<uses-permission android:name="android.permission.INTERNET"></uses-permission>
 	<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"></uses-permission>
@@ -195,6 +200,7 @@
 	<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"></uses-permission>
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS"></uses-permission>
 	<uses-permission android:name="android.permission.MANAGE_OWN_CALLS"></uses-permission>
+	<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 <!-- 
 	<permission android:name="org.sipdroid.sipua.permission.C2D_MESSAGE" android:protectionLevel="signature" />
 	<uses-permission android:name="org.sipdroid.sipua.permission.C2D_MESSAGE" />

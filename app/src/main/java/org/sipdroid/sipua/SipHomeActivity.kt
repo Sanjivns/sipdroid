@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit
 /**
  * PenguinOS Liquid Glass home: floating nav capsule over Recents, Keypad and Stats.
  */
-class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
+class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipAppUpdater.Listener {
 
     companion object {
         private const val TAB_RECENTS = 0
@@ -81,6 +81,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
     private var selectedPeriodDays = 0
     private var mediaPlayer: MediaPlayer? = null
     private var playingRecordingId: Long? = null
+    private var pendingNotificationInstall = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,6 +96,8 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
         wireKeypad()
         wireActions()
         requestRuntimePermissions()
+        pendingNotificationInstall = intent?.getBooleanExtra(SipAppUpdater.EXTRA_INSTALL_UPDATE, false) == true
+        SipAppUpdater.checkAndAutoDownload(this, force = false)
         SipCallController.loadAccount(this)?.let { account ->
             SipCallController.configure(
                 this,
@@ -532,14 +535,30 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
     override fun onStart() {
         super.onStart()
         SipCallController.addListener(this)
+        SipAppUpdater.addListener(this)
         updateStatus(SipCallController.isRegistered(), SipCallController.registrationReason())
         lastCallState = SipCallController.currentCallState()
     }
 
     override fun onStop() {
         stopPlayback()
+        SipAppUpdater.removeListener(this)
         SipCallController.removeListener(this)
         super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(SipAppUpdater.EXTRA_INSTALL_UPDATE, false)) {
+            pendingNotificationInstall = true
+            val st = SipAppUpdater.currentState()
+            val apk = st.apkFile
+            if (st.status == SipAppUpdater.Status.READY && apk != null && apk.exists()) {
+                pendingNotificationInstall = false
+                SipAppUpdater.installApk(this, apk)
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -554,6 +573,26 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
             refreshStats()
         }
         updateDeleteVisibility()
+        SipAppUpdater.resumePendingInstall(this)
+        val st = SipAppUpdater.currentState()
+        val apk = st.apkFile
+        if (pendingNotificationInstall && st.status == SipAppUpdater.Status.READY && apk != null && apk.exists()) {
+            pendingNotificationInstall = false
+            SipAppUpdater.installApk(this, apk)
+        }
+    }
+
+    override fun onUpdateState(state: SipAppUpdater.UpdateState) {
+        if (isFinishing || isDestroyed) return
+        if (state.status == SipAppUpdater.Status.READY) {
+            val apk = state.apkFile
+            if (pendingNotificationInstall && apk != null && apk.exists()) {
+                pendingNotificationInstall = false
+                SipAppUpdater.installApk(this, apk)
+            } else {
+                SipAppUpdater.showInstallPromptIfReady(this)
+            }
+        }
     }
 
     override fun onRegistrationState(registered: Boolean, reason: String) {

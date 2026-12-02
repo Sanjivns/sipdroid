@@ -21,7 +21,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Grouped PenguinOS settings: accounts, codecs, audio, network, notifications and backups. */
-class SipSettingsActivity : android.app.Activity(), SipCallController.Listener {
+class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, SipAppUpdater.Listener {
 
     companion object {
         private const val REQ_EXPORT_BACKUP = 2001
@@ -34,6 +34,8 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener {
     private lateinit var audioEffectsSwitch: Switch
     private lateinit var autoRecordSwitch: Switch
     private lateinit var transportValue: TextView
+    private lateinit var updateStatusValue: TextView
+    private lateinit var autoUpdateSwitch: Switch
     private lateinit var statusSwitch: Switch
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,8 +47,10 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener {
         audioEffectsSwitch = findViewById(R.id.switch_audio_effects)
         autoRecordSwitch = findViewById(R.id.switch_auto_record)
         transportValue = findViewById(R.id.transport_value)
+        updateStatusValue = findViewById(R.id.update_status_value)
+        autoUpdateSwitch = findViewById(R.id.switch_auto_update)
         statusSwitch = findViewById(R.id.switch_status_notification)
-        findViewById<TextView>(R.id.version_value).text = BuildConfig.VERSION_NAME
+        findViewById<TextView>(R.id.version_value).text = "v${BuildConfig.VERSION_NAME}"
 
         findViewById<ImageButton>(R.id.back_button).setOnClickListener { finish() }
         findViewById<View>(R.id.add_account).setOnClickListener { showAccountDialog(null) }
@@ -75,6 +79,20 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener {
             SipCallController.setStatusNotificationsEnabled(this, checked)
         }
 
+        findViewById<View>(R.id.check_update_row).setOnClickListener {
+            val st = SipAppUpdater.currentState()
+            val apk = st.apkFile
+            if (st.status == SipAppUpdater.Status.READY && apk != null && apk.exists()) {
+                SipAppUpdater.installApk(this, apk)
+            } else {
+                SipAppUpdater.checkAndAutoDownload(this, force = true)
+            }
+        }
+        autoUpdateSwitch.isChecked = SipAppUpdater.autoDownloadEnabled(this)
+        autoUpdateSwitch.setOnCheckedChangeListener { _, checked ->
+            SipAppUpdater.setAutoDownloadEnabled(this, checked)
+        }
+
         findViewById<View>(R.id.export_backup_row).setOnClickListener { confirmExportBackup() }
         findViewById<View>(R.id.import_backup_row).setOnClickListener { launchImportBackup() }
         render()
@@ -83,12 +101,38 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener {
     override fun onStart() {
         super.onStart()
         SipCallController.addListener(this)
+        SipAppUpdater.addListener(this)
         render()
     }
 
+    override fun onResume() {
+        super.onResume()
+        SipAppUpdater.resumePendingInstall(this)
+    }
+
     override fun onStop() {
+        SipAppUpdater.removeListener(this)
         SipCallController.removeListener(this)
         super.onStop()
+    }
+
+    override fun onUpdateState(state: SipAppUpdater.UpdateState) {
+        if (isFinishing || isDestroyed) return
+        updateStatusValue.text = when (state.status) {
+            SipAppUpdater.Status.IDLE -> if (state.message.isNotEmpty()) state.message else "Tap to check"
+            SipAppUpdater.Status.CHECKING -> "Checking..."
+            SipAppUpdater.Status.UP_TO_DATE -> "Up to date"
+            SipAppUpdater.Status.DOWNLOADING -> "Downloading ${state.progressPct}%"
+            SipAppUpdater.Status.READY -> "Tap to install ${state.latestTag}"
+            SipAppUpdater.Status.ERROR -> state.message.ifEmpty { "Check failed" }
+        }
+        val colorRes = when (state.status) {
+            SipAppUpdater.Status.READY -> R.color.accent_call
+            SipAppUpdater.Status.DOWNLOADING -> R.color.accent_blue
+            SipAppUpdater.Status.ERROR -> R.color.danger
+            else -> R.color.text_secondary
+        }
+        updateStatusValue.setTextColor(getColor(colorRes))
     }
 
     private fun render() {
