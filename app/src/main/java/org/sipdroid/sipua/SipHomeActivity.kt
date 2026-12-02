@@ -45,6 +45,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         private const val TAB_RECENTS = 0
         private const val TAB_KEYPAD = 1
         private const val TAB_STATS = 2
+        private const val REQ_RECORD_AUDIO = 2
     }
 
     private val statsExecutor = Executors.newSingleThreadExecutor { Thread(it, "sip-stats") }
@@ -125,16 +126,29 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         loadContactsAsync()
         pendingNotificationInstall = intent?.getBooleanExtra(SipAppUpdater.EXTRA_INSTALL_UPDATE, false) == true
         SipAppUpdater.checkAndAutoDownload(this, force = false)
-        SipCallController.loadAccount(this)?.let { account ->
-            SipCallController.configure(
-                this,
-                account.username,
-                account.password,
-                account.server,
-                account.port,
-                account.transport,
-            )
+        // Only (re)configure when there is nothing to lose; never tear down an
+        // active call or a registration that is already under way.
+        if (needsRegistration()) {
+            SipCallController.loadAccount(this)?.let { account ->
+                SipCallController.configure(
+                    this,
+                    account.username,
+                    account.password,
+                    account.server,
+                    account.port,
+                    account.transport,
+                )
+            }
         }
+    }
+
+    private fun needsRegistration(): Boolean {
+        if (!SipCallController.isConfigured()) return true
+        if (SipCallController.isRegistered()) return false
+        if (SipCallController.currentCallState() != SipCallController.STATE_IDLE) return false
+        val reason = SipCallController.registrationReason().trim()
+        return !reason.equals("Connecting...", ignoreCase = true) &&
+            !reason.equals("Registering", ignoreCase = true)
     }
 
     private fun bindViews() {
@@ -433,6 +447,17 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
 
     private fun startCall(target: String, displayName: String = "") {
         if (target.isEmpty()) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            Toast.makeText(
+                this,
+                "Microphone permission is required to place calls",
+                Toast.LENGTH_SHORT,
+            ).show()
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_RECORD_AUDIO)
+            return
+        }
         if (!SipCallController.placeCall(target, displayName)) {
             Toast.makeText(this, "Not registered", Toast.LENGTH_SHORT).show()
         }

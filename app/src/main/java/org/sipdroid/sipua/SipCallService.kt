@@ -57,10 +57,17 @@ class SipCallService : Service() {
         }
 
         private fun start(context: Context, intent: Intent) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (error: IllegalStateException) {
+                // Includes ForegroundServiceStartNotAllowedException on API
+                // 31+ (e.g. a background boot re-register): log and carry on
+                // rather than crashing the process.
+                android.util.Log.w("SipCallService", "foreground start blocked: ${error.message}")
             }
         }
     }
@@ -96,9 +103,15 @@ class SipCallService : Service() {
                 manager?.cancel(NOTIFICATION_STATUS)
                 val caller = intent.getStringExtra(EXTRA_CALLER).orEmpty()
                 val incoming = intent.getBooleanExtra(EXTRA_INCOMING, false)
+                val notification = callNotification(caller, incoming)
+                if (incoming) {
+                    // Keep the ringtone looping until answered, declined or
+                    // timed out; the ongoing/status notification replaces it.
+                    notification.flags = notification.flags or Notification.FLAG_INSISTENT
+                }
                 startForegroundCompat(
                     NOTIFICATION_CALL,
-                    callNotification(caller, incoming),
+                    notification,
                     includeMicrophone = !incoming,
                 )
             }

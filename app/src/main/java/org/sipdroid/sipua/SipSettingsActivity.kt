@@ -58,6 +58,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
         findViewById<View>(R.id.add_account).setOnClickListener { showAccountDialog(null) }
         findViewById<View>(R.id.codecs_row).setOnClickListener { showCodecDialog() }
         findViewById<View>(R.id.reregister_row).setOnClickListener {
+            if (blockedByActiveCall()) return@setOnClickListener
             if (!SipCallController.register(this)) {
                 Toast.makeText(this, "Add an account first", Toast.LENGTH_SHORT).show()
             } else {
@@ -269,6 +270,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
                 if (isActive) {
                     showAccountDialog(account)
                 } else {
+                    if (blockedByActiveCall()) return@setOnClickListener
                     SipCallController.selectAccount(this, account.id)
                     Toast.makeText(this, "Switching account...", Toast.LENGTH_SHORT).show()
                     render()
@@ -351,6 +353,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
             .setTitle(if (account == null) "Add account" else getString(R.string.settings_account))
             .setView(fields)
             .setPositiveButton("Save") { _, _ ->
+                if (blockedByActiveCall()) return@setPositiveButton
                 val host = server.text.toString().trim()
                 val user = username.text.toString().trim()
                 if (user.isEmpty() || (host.isEmpty() && !user.contains('@'))) {
@@ -375,6 +378,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
 
         if (account != null) {
             builder.setNeutralButton("Delete") { _, _ ->
+                if (blockedByActiveCall()) return@setNeutralButton
                 SipCallController.deleteAccount(this, account.id)
                 render()
             }
@@ -389,6 +393,16 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
             setText(value ?: "")
             setSingleLine(true)
         }
+
+    private fun isCallActive(): Boolean =
+        SipCallController.currentCallState() != SipCallController.STATE_IDLE
+
+    /** True (and shows a Toast) when the action must wait for the call to end. */
+    private fun blockedByActiveCall(): Boolean {
+        if (!isCallActive()) return false
+        Toast.makeText(this, "End the current call first", Toast.LENGTH_SHORT).show()
+        return true
+    }
 
     private fun confirmExportBackup() {
         AlertDialog.Builder(this)
@@ -438,6 +452,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
                 }
             }
             REQ_IMPORT_BACKUP -> {
+                if (blockedByActiveCall()) return
                 try {
                     val input = contentResolver.openInputStream(uri)
                         ?: throw IllegalStateException("Unable to read selected file")

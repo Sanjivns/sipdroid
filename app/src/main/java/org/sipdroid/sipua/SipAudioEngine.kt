@@ -153,6 +153,7 @@ class SipAudioEngine(context: Context) {
                     running = false
                     releaseRecord()
                     releaseTrack()
+                    restoreNormalModeSafely()
                     return
                 }
                 startThreads()
@@ -161,6 +162,7 @@ class SipAudioEngine(context: Context) {
                 running = false
                 releaseRecord()
                 releaseTrack()
+                restoreNormalModeSafely()
             }
         }
     }
@@ -191,11 +193,7 @@ class SipAudioEngine(context: Context) {
             SipNative.setMuted(false)
             speakerOn = false
             bluetoothOn = false
-            try {
-                restoreNormalMode()
-            } catch (error: Exception) {
-                log("audio release failed: ${error.message}")
-            }
+            restoreNormalModeSafely()
         }
     }
 
@@ -289,6 +287,7 @@ class SipAudioEngine(context: Context) {
                 noiseSuppressor?.enabled = enabled
             } catch (_: Exception) {
             }
+            updateRecorderDucking()
         }
     }
 
@@ -382,6 +381,7 @@ class SipAudioEngine(context: Context) {
         } catch (error: Exception) {
             log("audio effects unavailable: ${error.message}")
         }
+        updateRecorderDucking()
     }
 
     private fun requestCallAudioFocus() {
@@ -623,6 +623,7 @@ class SipAudioEngine(context: Context) {
                 }
             }
         }
+        updateRecorderDucking()
     }
 
     private fun frameRms(samples: ShortArray, len: Int): Float {
@@ -646,6 +647,23 @@ class SipAudioEngine(context: Context) {
         }
         @Suppress("DEPRECATION")
         audioManager.mode = AudioManager.MODE_NORMAL
+    }
+
+    private fun restoreNormalModeSafely() {
+        try {
+            restoreNormalMode()
+        } catch (error: Exception) {
+            log("audio restore failed: ${error.message}")
+        }
+    }
+
+    /**
+     * The recorder should only duck TX during double-talk when the speaker
+     * feeds back into the mic and no hardware AEC is masking it; on earpiece,
+     * wired, Bluetooth or AEC-enabled speakerphone full-duplex stays intact.
+     */
+    private fun updateRecorderDucking() {
+        recorder.applyEchoDucking = speakerOn && echoCanceler?.enabled != true
     }
 
     private fun log(message: String) {

@@ -75,6 +75,25 @@ class SipCallStatsDb private constructor(context: Context) :
             return user.ifEmpty { trimmed }
         }
 
+        /**
+         * Canonical grouping key so `01871-834216`, `01871834216`,
+         * `+8801871834216` and `008801871834216` collapse into one row.
+         * Non-numeric SIP usernames are preserved as lowercase.
+         */
+        fun canonicalNumberKey(raw: String): String {
+            val clean = cleanSipNumber(raw)
+            if (clean.isEmpty()) return ""
+            if (clean.any { it.isLetter() }) return clean.lowercase()
+            val digits = clean.filter { it.isDigit() }
+            if (digits.isEmpty()) return clean.lowercase()
+            val national = when {
+                digits.startsWith("008801") -> "01" + digits.substring(6)
+                digits.startsWith("8801") -> "01" + digits.substring(4)
+                else -> digits
+            }
+            return if (national.length >= 10) national.takeLast(10) else national
+        }
+
         /** Best-effort contact name lookup for a phone/SIP number. */
         fun resolveContactName(context: Context, number: String): String {
             if (number.isBlank()) return ""
@@ -220,7 +239,9 @@ class SipCallStatsDb private constructor(context: Context) :
                     outgoingCalls = cursor.getInt(2),
                     incomingCalls = cursor.getInt(3),
                     missedCalls = cursor.getInt(4),
-                    recordedCalls = cursor.getInt(5),
+                    // Count on-disk WAVs so a deleted file is not reported as
+                    // a recording the user can no longer play.
+                    recordedCalls = countExistingRecordings(sinceEpochMs),
                     answeredCalls = cursor.getInt(6),
                 )
             }
@@ -228,8 +249,31 @@ class SipCallStatsDb private constructor(context: Context) :
         return StatsSummary(0L, 0, 0, 0, 0, 0, 0)
     }
 
+    private fun countExistingRecordings(sinceEpochMs: Long): Int {
+        var count = 0
+        val sql = """
+            SELECT recording_path FROM $TABLE
+            WHERE direction = $DIR_OUTGOING
+                AND started_at >= ?
+                AND recording_path IS NOT NULL
+                AND recording_path != ''
+        """.trimIndent()
+        readableDatabase.rawQuery(sql, arrayOf(sinceEpochMs.toString())).use { cursor ->
+            while (cursor.moveToNext()) {
+                val path = cursor.getString(0).orEmpty()
+                if (path.isNotEmpty()) {
+                    val file = File(path)
+                    if (file.exists() && file.length() > 44L) count++
+                }
+            }
+        }
+        return count
+    }
+
     fun getPerNumberStats(sinceEpochMs: Long = 0L, limit: Int = 50): List<NumberStat> {
-        val result = ArrayList<NumberStat>()
+        // Group by raw number in SQL, then merge rows that share a canonical
+        // key so `01871-834216` and `+8801871834216` become one entry.
+        val merged = LinkedHashMap<String, NumberStat>()
         val sql = """
             SELECT
                 number,
@@ -242,24 +286,54 @@ class SipCallStatsDb private constructor(context: Context) :
             WHERE direction = $DIR_OUTGOING AND started_at >= ?
             GROUP BY number
             ORDER BY total_sec DESC, last_at DESC
-            LIMIT ?
         """.trimIndent()
-        readableDatabase.rawQuery(sql, arrayOf(sinceEpochMs.toString(), limit.toString())).use { cursor ->
+        readableDatabase.rawQuery(sql, arrayOf(sinceEpochMs.toString())).use { cursor ->
             while (cursor.moveToNext()) {
-                result.add(
-                    NumberStat(
-                        number = cursor.getString(0),
-                        displayName = cursor.getString(1).orEmpty(),
-                        totalDurationSec = cursor.getLong(2),
-                        callCount = cursor.getInt(3),
-                        lastCallAt = cursor.getLong(4),
-                        recordingCount = cursor.getInt(5),
-                    ),
+                val stat = NumberStat(
+                    number = cursor.getString(0),
+                    displayName = cursor.getString(1).orEmpty(),
+                    totalDurationSec = cursor.getLong(2),
+                    callCount = cursor.getInt(3),
+                    lastCallAt = cursor.getLong(4),
+                    recordingCount = cursor.getInt(5),
                 )
+                val key = canonicalNumberKey(stat.number).ifEmpty { stat.number }
+                val existing = merged[key]
+                merged[key] = if (existing == null) stat else mergeNumberStats(existing, stat)
             }
         }
-        return result
+        return merged.values
+            .sortedWith(
+                compareByDescending<NumberStat> { it.totalDurationSec }
+                    .thenByDescending { it.lastCallAt },
+            )
+            .take(limit)
     }
+
+    private fun mergeNumberStats(first: NumberStat, second: NumberStat): NumberStat {
+        val display = listOf(first.displayName, second.displayName)
+            .filter { it.isNotBlank() }
+            .maxByOrNull { it.length }
+            .orEmpty()
+        return NumberStat(
+            number = preferredNumber(first, second),
+            displayName = display,
+            totalDurationSec = first.totalDurationSec + second.totalDurationSec,
+            callCount = first.callCount + second.callCount,
+            lastCallAt = maxOf(first.lastCallAt, second.lastCallAt),
+            recordingCount = first.recordingCount + second.recordingCount,
+        )
+    }
+
+    /** Keeps the most recently dialed form, preferring the more complete one. */
+    private fun preferredNumber(first: NumberStat, second: NumberStat): String = when {
+        second.lastCallAt > first.lastCallAt -> second.number
+        first.lastCallAt > second.lastCallAt -> first.number
+        digitCount(second.number) > digitCount(first.number) -> second.number
+        else -> first.number
+    }
+
+    private fun digitCount(value: String): Int = value.count { it.isDigit() }
 
     fun getRecentCalls(limit: Int = 60): List<RecentCall> {
         val result = ArrayList<RecentCall>()

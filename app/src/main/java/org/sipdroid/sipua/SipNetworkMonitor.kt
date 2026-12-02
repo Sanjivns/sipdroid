@@ -62,10 +62,19 @@ object SipNetworkMonitor {
             override fun onLost(network: Network) {
                 if (activeNetwork == network) {
                     activeNetwork = null
-                    schedule()
+                    if (hasValidatedInternet()) {
+                        schedule()
+                    } else {
+                        // Fully offline: keep the sockets and report it, then
+                        // wait for onAvailable to drive the debounced
+                        // rebind/re-register instead of tearing down while
+                        // there is nothing to talk to.
+                        executor.execute { SipCallController.onNetworkLost() }
+                    }
                 }
             }
         }
+        this.manager = manager
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 manager.registerDefaultNetworkCallback(callback)
@@ -79,7 +88,6 @@ object SipNetworkMonitor {
             android.util.Log.w("SipNetwork", "network callback unavailable: ${error.message}")
             return
         }
-        this.manager = manager
         this.callback = callback
     }
 
@@ -101,5 +109,13 @@ object SipNetworkMonitor {
         if (pending) return
         pending = true
         handler.postDelayed(debounce, 1500)
+    }
+
+    /** True when the system still has a usable default data network. */
+    private fun hasValidatedInternet(): Boolean {
+        val connectivity = manager ?: return false
+        val current = connectivity.activeNetwork ?: return false
+        val capabilities = connectivity.getNetworkCapabilities(current) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 }

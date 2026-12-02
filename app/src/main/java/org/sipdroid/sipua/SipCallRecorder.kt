@@ -95,6 +95,14 @@ class SipCallRecorder {
     @Volatile
     private var recording = false
 
+    /**
+     * Ducks TX during loud RX double-talk to hide speaker echo. The owner
+     * turns this off on earpiece, wired, Bluetooth or hardware-AEC speaker
+     * routes, where full-duplex voice must be preserved in the recording.
+     */
+    @Volatile
+    var applyEchoDucking: Boolean = true
+
     private var activeFile: File? = null
     private var writerThread: Thread? = null
 
@@ -143,8 +151,12 @@ class SipCallRecorder {
             thread?.join(1500)
         } catch (_: InterruptedException) {
         }
-        txRing.clear()
-        rxRing.clear()
+        // Only recycle the rings once the writer has stopped; a slow
+        // filesystem flush may still be draining them.
+        if (thread?.isAlive != true) {
+            txRing.clear()
+            rxRing.clear()
+        }
         return if (file != null && file.exists() && file.length() > WAV_HEADER_BYTES) {
             file.absolutePath
         } else {
@@ -211,11 +223,11 @@ class SipCallRecorder {
                 val rxRms = frameRms(rxBuf, rxRead)
                 val txRms = frameRms(txBuf, txRead)
                 rxHangoverEnv = max(rxRms, rxHangoverEnv * 0.82f)
-                val targetTxGain = if (rxHangoverEnv > 450f && txRms < rxHangoverEnv * 0.35f && txRms < 1800f) {
-                    0.08f
-                } else {
-                    1.0f
-                }
+                val duck = applyEchoDucking &&
+                    rxHangoverEnv > 450f &&
+                    txRms < rxHangoverEnv * 0.35f &&
+                    txRms < 1800f
+                val targetTxGain = if (duck) 0.08f else 1.0f
                 for (i in 0 until frameLen) {
                     txMixGain += (targetTxGain - txMixGain) * 0.08f
                     val txSample = if (i < txRead) txBuf[i] * txMixGain else 0f

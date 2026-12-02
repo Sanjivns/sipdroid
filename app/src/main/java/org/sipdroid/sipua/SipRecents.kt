@@ -84,8 +84,8 @@ object SipRecents {
         for (entry in raw) {
             if (calls.size >= limit) break
             val previous = calls.lastOrNull()
-            val normEntry = SipCallStatsDb.cleanSipNumber(entry.number)
-            val normPrev = previous?.let { SipCallStatsDb.cleanSipNumber(it.number) }
+            val normEntry = SipCallStatsDb.canonicalNumberKey(entry.number)
+            val normPrev = previous?.let { SipCallStatsDb.canonicalNumberKey(it.number) }
             if (previous != null &&
                 normPrev == normEntry &&
                 previous.type == entry.type &&

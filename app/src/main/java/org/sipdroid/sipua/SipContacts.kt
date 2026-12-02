@@ -17,11 +17,15 @@ import java.util.Locale
 data class PhoneContact(
     val name: String,
     val number: String,
+    /** [SipCallRates.normalizeForRate] result, computed once on load. */
+    val normalizedNumber: String = "",
+    /** T9 digit string for the name, computed once on load. */
+    val t9Name: String = "",
 )
 
 object SipContacts {
 
-    fun load(context: Context, limit: Int = 500): List<PhoneContact> {
+    fun load(context: Context, limit: Int = 5000): List<PhoneContact> {
         if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -49,7 +53,14 @@ object SipContacts {
                     val normalized = SipCallRates.normalizeForRate(number).ifEmpty { number }
                     val key = "${name.lowercase(Locale.ROOT)}|$normalized"
                     if (seen.add(key)) {
-                        contacts.add(PhoneContact(name, number))
+                        contacts.add(
+                            PhoneContact(
+                                name = name,
+                                number = number,
+                                normalizedNumber = normalized,
+                                t9Name = t9Digits(name),
+                            ),
+                        )
                     }
                 }
             }
@@ -72,14 +83,14 @@ object SipContacts {
         val nameMatches = ArrayList<PhoneContact>()
         val seen = HashSet<String>()
         for (contact in contacts) {
-            val normalized = SipCallRates.normalizeForRate(contact.number)
+            val normalized = contact.normalizedNumber.ifEmpty { contact.number }
             val contactDigits = normalized.filter { it.isDigit() }
             val key = "${contact.name.lowercase(Locale.ROOT)}|$normalized"
             val matchesNumber = (rawDigits.isNotEmpty() && normalized.contains(rawDigits)) ||
                 (digitsOnly.isNotEmpty() && contactDigits.contains(digitsOnly))
             if (matchesNumber) {
                 if (seen.add(key)) numberMatches.add(contact)
-            } else if (digitsOnly.length >= 2 && t9Digits(contact.name).contains(digitsOnly)) {
+            } else if (digitsOnly.length >= 2 && contact.t9Name.contains(digitsOnly)) {
                 if (seen.add(key)) nameMatches.add(contact)
             }
         }
@@ -148,7 +159,7 @@ class SipContactsAdapter(
                 val matchesName = contact.name.lowercase(Locale.ROOT).contains(queryLower)
                 val matchesNumber = contact.number.lowercase(Locale.ROOT).contains(queryLower) ||
                     (queryDigits.isNotEmpty() &&
-                        SipCallRates.normalizeForRate(contact.number).contains(queryDigits))
+                        contact.normalizedNumber.ifEmpty { contact.number }.contains(queryDigits))
                 if (matchesName || matchesNumber) {
                     filtered.add(contact)
                 }

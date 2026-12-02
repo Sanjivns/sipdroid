@@ -268,6 +268,23 @@ object SipCallController : SipCallbacks {
         SipNative.onNetworkChanged()
     }
 
+    /**
+     * Reports that the device has no usable network. The native core keeps its
+     * sockets; a later [onNetworkChanged] rebinds and re-registers once
+     * connectivity returns.
+     */
+    fun onNetworkLost() {
+        if (!configured) return
+        if (registered || registrationReason != "No network") {
+            registered = false
+            registrationReason = "No network"
+            for (listener in listeners) {
+                listener.onRegistrationState(false, "No network")
+            }
+        }
+        updateService()
+    }
+
     fun refreshCallService() {
         if (callState != STATE_IDLE) {
             updateService()

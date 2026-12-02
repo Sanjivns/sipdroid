@@ -255,16 +255,18 @@ pub extern "system" fn Java_org_sipdroid_sipua_SipNative_onNetworkChanged<'local
     _env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) {
-    let (config, callbacks, had_call) = {
+    let (config, callbacks, had_call, old_core) = {
         let guard = lock(state());
+        let core = guard.core.clone();
+        let had_call = core
+            .as_ref()
+            .map(|core| core.has_active_call())
+            .unwrap_or(false);
         (
             guard.config.clone(),
             Arc::clone(&guard.callbacks),
-            guard
-                .core
-                .as_ref()
-                .map(|core| core.has_active_call())
-                .unwrap_or(false),
+            had_call,
+            core,
         )
     };
     let Some(config) = config else {
@@ -272,10 +274,14 @@ pub extern "system" fn Java_org_sipdroid_sipua_SipNative_onNetworkChanged<'local
         return;
     };
     // Rebind sockets for the new interface and re-register from scratch. An
-    // active call cannot survive an interface change without ICE, so tell the
-    // UI it is gone before the old core is dropped. Do not emit fake call
-    // callbacks when the account was simply idle.
+    // active call cannot survive an interface change without ICE, so send a
+    // best-effort BYE on the old transport before the core is dropped, then
+    // tell the UI it is gone. Do not emit fake call callbacks when the
+    // account was simply idle.
     if had_call {
+        if let Some(core) = &old_core {
+            core.hangup_call();
+        }
         callbacks.on_media_active(false, 8000);
         callbacks.on_call_state(0, "", "", "Network changed");
     }
@@ -288,6 +294,10 @@ pub extern "system" fn Java_org_sipdroid_sipua_SipNative_onNetworkChanged<'local
         }
         Err(error) => {
             log::error!("network change failed: {error}");
+            // Drop the dead core so the client reports a clean offline state;
+            // the next onNetworkChanged (once connectivity returns) rebuilds
+            // from the retained config.
+            lock(state()).core = None;
             callbacks.on_registration_state(false, &error);
         }
     }

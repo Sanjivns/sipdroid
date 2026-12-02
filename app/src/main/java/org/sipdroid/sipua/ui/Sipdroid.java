@@ -126,11 +126,8 @@ public class Sipdroid extends Activity implements OnDismissListener {
     	if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
 			final String[] perms = {
 				Manifest.permission.READ_CALL_LOG,
-				Manifest.permission.PROCESS_OUTGOING_CALLS,
 				Manifest.permission.CALL_PHONE,
 				Manifest.permission.READ_CONTACTS,
-				Manifest.permission.WRITE_CONTACTS,
-				Manifest.permission.WRITE_CALL_LOG,
 				Manifest.permission.RECORD_AUDIO,
 				Manifest.permission.READ_PHONE_STATE,
 				Manifest.permission.POST_NOTIFICATIONS,

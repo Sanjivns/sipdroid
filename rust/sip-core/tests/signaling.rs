@@ -54,6 +54,17 @@ fn has_call_state(actions: &[EngineAction], state: CallState) -> bool {
     })
 }
 
+/// Raw payloads of every `Send` action, including non-SIP keepalive pings.
+fn raw_sends(actions: &[EngineAction]) -> Vec<Vec<u8>> {
+    actions
+        .iter()
+        .filter_map(|action| match action {
+            EngineAction::Send { bytes, .. } => Some(bytes.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn response(
     request: &SipMessage,
     code: u16,
@@ -526,6 +537,85 @@ fn unregister_sends_expires_zero_and_reports_offline() {
     assert!(engine
         .handle_message(success, REGISTRAR.parse().unwrap(), 200)
         .is_empty());
+}
+
+#[test]
+fn registration_timeout_retries_with_backoff_until_it_succeeds() {
+    let mut engine = engine();
+    let first = first_send(&engine.register(0));
+    assert_eq!(first.method(), Some(&Method::Register));
+
+    // Timer F fires: report the timeout, but schedule an automatic retry.
+    let actions = engine.tick(32_000);
+    assert!(actions.iter().any(|action| matches!(
+        action,
+        EngineAction::Registration {
+            registered: false,
+            reason
+        } if reason == "Registration timeout"
+    )));
+    // The first backoff step is 5 s, so nothing goes out before it is due.
+    assert!(raw_sends(&engine.tick(36_999)).is_empty());
+    let retry = first_send(&engine.tick(37_000));
+    assert_eq!(retry.method(), Some(&Method::Register));
+    assert_eq!(retry.call_id(), first.call_id());
+
+    let success = response(&retry, 200, "OK", None, None, &[("Expires", "600")]);
+    let actions = engine.handle_message(success, REGISTRAR.parse().unwrap(), 37_010);
+    assert!(actions.iter().any(|action| matches!(
+        action,
+        EngineAction::Registration {
+            registered: true,
+            ..
+        }
+    )));
+    assert!(engine.is_registered());
+}
+
+#[test]
+fn registration_5xx_is_retried_but_403_is_not() {
+    let mut engine = engine();
+    let first = first_send(&engine.register(0));
+    let server_error = response(&first, 503, "Service Unavailable", None, None, &[]);
+    let actions = engine.handle_message(server_error, REGISTRAR.parse().unwrap(), 50);
+    assert!(actions.iter().any(|action| matches!(
+        action,
+        EngineAction::Registration {
+            registered: false,
+            reason
+        } if reason == "Service Unavailable"
+    )));
+    let retry = first_send(&engine.tick(5_050));
+    assert_eq!(retry.method(), Some(&Method::Register));
+
+    // A credential failure is permanent for this account: no retry is queued.
+    let forbidden = response(&retry, 403, "Forbidden", None, None, &[]);
+    engine.handle_message(forbidden, REGISTRAR.parse().unwrap(), 5_060);
+    assert!(raw_sends(&engine.tick(120_000)).is_empty());
+}
+
+#[test]
+fn udp_keepalive_pings_every_twenty_five_seconds_while_registered() {
+    let mut engine = engine();
+    register(&mut engine, 0);
+    assert!(raw_sends(&engine.tick(25_009)).is_empty());
+    assert_eq!(raw_sends(&engine.tick(25_010)), vec![b"\r\n\r\n".to_vec()]);
+    assert!(raw_sends(&engine.tick(50_009)).is_empty());
+    assert_eq!(raw_sends(&engine.tick(50_010)), vec![b"\r\n\r\n".to_vec()]);
+}
+
+#[test]
+fn unregister_stops_retries_and_keepalives() {
+    let mut engine = engine();
+    register(&mut engine, 0);
+    let actions = engine.unregister(100);
+    assert_eq!(first_send(&actions).header("Expires"), Some("0"));
+
+    // The de-registration transaction times out, but unregistering never
+    // schedules a retry and no keepalive pings follow.
+    assert!(raw_sends(&engine.tick(32_100)).is_empty());
+    assert!(raw_sends(&engine.tick(200_000)).is_empty());
+    assert!(!engine.is_registered());
 }
 
 #[test]

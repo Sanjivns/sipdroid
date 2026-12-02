@@ -21,7 +21,10 @@ const T1_MS: u64 = 500;
 const T2_MS: u64 = 4_000;
 const TRANSACTION_TIMEOUT_MS: u64 = 32_000;
 const DEFAULT_EXPIRES: u32 = 3_600;
-const DEFAULT_USER_AGENT: &str = "Sipdroid/7.1 (rust)";
+const DEFAULT_USER_AGENT: &str = "Sipdroid/8.1 (rust)";
+/// CRLF keepalive cadence that keeps a UDP NAT binding open while registered.
+const REGISTRATION_KEEPALIVE_MS: u64 = 25_000;
+const KEEPALIVE_BYTES: &[u8] = b"\r\n\r\n";
 const ALLOW: &str = "INVITE, ACK, CANCEL, BYE, OPTIONS";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -224,6 +227,13 @@ struct Registration {
     expires: u32,
     requested_expires: u32,
     refresh_at: Option<u64>,
+    /// When the next automatic re-registration attempt is due after a
+    /// timeout or transient failure.
+    retry_at: Option<u64>,
+    /// Number of consecutive failed attempts, used to pick the backoff step.
+    retry_attempt: u8,
+    /// When the next UDP NAT keepalive ping is due while registered.
+    keepalive_at: Option<u64>,
     tx: Option<Transaction>,
     auth: DigestAuth,
     auth_attempts: u8,
@@ -242,6 +252,9 @@ impl Registration {
             expires: config.expires,
             requested_expires: config.expires,
             refresh_at: None,
+            retry_at: None,
+            retry_attempt: 0,
+            keepalive_at: None,
             tx: None,
             auth: DigestAuth::default(),
             auth_attempts: 0,
@@ -364,6 +377,9 @@ impl SipEngine {
             self.registration.unregistering = true;
             self.registration.registered = false;
             self.registration.refresh_at = None;
+            self.registration.retry_at = None;
+            self.registration.retry_attempt = 0;
+            self.registration.keepalive_at = None;
             self.registration.auth_attempts = 0;
             actions.extend(self.send_registration(now_ms, 0, None));
         } else {
@@ -371,6 +387,9 @@ impl SipEngine {
             self.registration.registered = false;
             self.registration.unregistering = false;
             self.registration.refresh_at = None;
+            self.registration.retry_at = None;
+            self.registration.retry_attempt = 0;
+            self.registration.keepalive_at = None;
             self.registration.tx = None;
         }
         if was_registered {
@@ -685,8 +704,23 @@ impl SipEngine {
                 if self.registration.registered {
                     self.registration.registered = false;
                 }
-                actions.push(registration_action(false, "Registration timeout"));
+                self.registration.keepalive_at = None;
+                actions.extend(self.schedule_registration_retry(now_ms, "Registration timeout"));
             }
+        }
+
+        if !self.registration.registered
+            && !self.registration.unregistering
+            && self.registration.started
+            && self.registration.tx.is_none()
+            && self
+                .registration
+                .retry_at
+                .map(|deadline| now_ms >= deadline)
+                .unwrap_or(false)
+        {
+            self.registration.retry_at = None;
+            actions.extend(self.send_registration(now_ms, self.config.expires, None));
         }
 
         if self.registration.registered
@@ -699,6 +733,25 @@ impl SipEngine {
         {
             self.registration.refresh_at = None;
             actions.extend(self.send_registration(now_ms, self.registration.expires, None));
+        }
+
+        // A UDP NAT binding can expire in 30-60 s, so keep it warm with a
+        // CRLF ping well inside that window while registered.
+        if self.registration.registered
+            && self.registration.tx.is_none()
+            && self.config.transport == Transport::Udp
+            && self
+                .registration
+                .keepalive_at
+                .map(|deadline| now_ms >= deadline)
+                .unwrap_or(true)
+        {
+            self.registration.keepalive_at = Some(now_ms.saturating_add(REGISTRATION_KEEPALIVE_MS));
+            actions.push(EngineAction::Send {
+                destination: self.config.registrar,
+                transport: Transport::Udp,
+                bytes: KEEPALIVE_BYTES.to_vec(),
+            });
         }
 
         let mut invite_timeout = false;
@@ -775,6 +828,16 @@ impl SipEngine {
             transport: self.config.transport,
             bytes,
         }]
+    }
+
+    /// Schedules the next automatic re-registration and reports the current
+    /// failure to the UI; the backoff grows with each consecutive attempt.
+    fn schedule_registration_retry(&mut self, now_ms: u64, reason: &str) -> Vec<EngineAction> {
+        let delay = registration_retry_delay_ms(self.registration.retry_attempt);
+        self.registration.retry_attempt = self.registration.retry_attempt.saturating_add(1);
+        self.registration.retry_at = Some(now_ms.saturating_add(delay));
+        self.registration.keepalive_at = None;
+        vec![registration_action(false, reason)]
     }
 
     fn handle_response(
@@ -862,35 +925,48 @@ impl SipEngine {
                 self.registration.started = false;
                 self.registration.registered = false;
                 self.registration.refresh_at = None;
+                self.registration.retry_at = None;
+                self.registration.retry_attempt = 0;
+                self.registration.keepalive_at = None;
                 return Vec::new();
             }
             self.registration.registered = true;
             self.registration.auth_attempts = 0;
+            self.registration.retry_at = None;
+            self.registration.retry_attempt = 0;
             self.learn_nat_contact(&message);
             let expires = registration_expires(&message, self.config.expires);
             if expires == 0 {
                 self.registration.registered = false;
                 self.registration.refresh_at = None;
+                self.registration.keepalive_at = None;
                 return vec![registration_action(false, "Expired")];
             }
             self.registration.expires = expires;
             let expires_at = now_ms.saturating_add(u64::from(expires) * 800);
             self.registration.refresh_at = Some(expires_at);
+            self.registration.keepalive_at = Some(now_ms.saturating_add(REGISTRATION_KEEPALIVE_MS));
             return vec![registration_action(true, "OK")];
         }
 
         self.registration.registered = false;
         self.registration.refresh_at = None;
+        self.registration.keepalive_at = None;
         self.registration.auth_attempts = 0;
         if self.registration.unregistering {
             self.registration.unregistering = false;
             self.registration.started = false;
+            self.registration.retry_at = None;
+            self.registration.retry_attempt = 0;
             return Vec::new();
         }
-        vec![registration_action(
-            false,
-            &registration_failure_reason(code, reason),
-        )]
+        let reason = registration_failure_reason(code, reason);
+        if registration_retryable(code) {
+            return self.schedule_registration_retry(now_ms, &reason);
+        }
+        self.registration.retry_at = None;
+        self.registration.retry_attempt = 0;
+        vec![registration_action(false, &reason)]
     }
 
     fn retry_registration_auth(
@@ -937,6 +1013,9 @@ impl SipEngine {
         self.registration.tx = None;
         self.registration.registered = false;
         self.registration.refresh_at = None;
+        self.registration.retry_at = None;
+        self.registration.retry_attempt = 0;
+        self.registration.keepalive_at = None;
         if self.registration.unregistering {
             self.registration.unregistering = false;
             self.registration.started = false;
@@ -2275,6 +2354,23 @@ fn registration_failure_reason(code: u16, reason: &str) -> String {
         _ if !reason.is_empty() => reason.to_string(),
         _ => format!("Registration failed ({code})"),
     }
+}
+
+/// Backoff steps for automatic re-registration: 5s, 10s, 20s, 30s, then 60s.
+fn registration_retry_delay_ms(attempt: u8) -> u64 {
+    match attempt {
+        0 => 5_000,
+        1 => 10_000,
+        2 => 20_000,
+        3 => 30_000,
+        _ => 60_000,
+    }
+}
+
+/// Transient failures worth retrying. Credential failures (401/403) and other
+/// 4xx are permanent for the same account.
+fn registration_retryable(code: u16) -> bool {
+    code == 408 || (500..600).contains(&code)
 }
 
 fn call_failure_reason(code: u16, reason: &str) -> String {
