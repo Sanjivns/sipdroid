@@ -447,9 +447,14 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     }
 
     private fun refreshRecents() {
-        val calls = SipRecents.load(this)
-        adapter.submit(calls)
-        recentEmpty.visibility = if (calls.isEmpty()) View.VISIBLE else View.GONE
+        statsExecutor.execute {
+            val calls = SipRecents.load(this)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                adapter.submit(calls)
+                recentEmpty.visibility = if (calls.isEmpty()) View.VISIBLE else View.GONE
+            }
+        }
     }
 
     private fun refreshStats() {

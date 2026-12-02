@@ -80,8 +80,8 @@ class SipAudioEngine(context: Context) {
                 @Suppress("DEPRECATION")
                 audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
                 applyCommunicationDevice()
-                createRecord()
                 createTrack()
+                createRecord()
                 if (record == null || track == null) {
                     running = false
                     releaseRecord()
@@ -136,10 +136,7 @@ class SipAudioEngine(context: Context) {
         synchronized(guard) {
             speakerOn = on
             if (on) bluetoothOn = false
-            if (running) {
-                applyCommunicationDevice()
-                resetEchoCanceler()
-            }
+            if (running) applyCommunicationDevice()
         }
     }
 
@@ -149,10 +146,7 @@ class SipAudioEngine(context: Context) {
         synchronized(guard) {
             bluetoothOn = on
             if (on) speakerOn = false
-            if (running) {
-                applyCommunicationDevice()
-                resetEchoCanceler()
-            }
+            if (running) applyCommunicationDevice()
         }
     }
 
@@ -178,13 +172,11 @@ class SipAudioEngine(context: Context) {
         SipNative.setMuted(muted)
     }
 
-    fun startRecording(number: String): String? = synchronized(guard) {
+    fun startRecording(number: String): String? =
         recorder.start(appContext, number)
-    }
 
-    fun stopRecording(): String? = synchronized(guard) {
+    fun stopRecording(): String? =
         recorder.stop()
-    }
 
     fun isRecording(): Boolean = recorder.isRecording()
 
@@ -295,21 +287,6 @@ class SipAudioEngine(context: Context) {
         }
     }
 
-    private fun resetEchoCanceler() {
-        if (!audioEffectsEnabled) return
-        try {
-            if (echoCanceler == null) {
-                val sessionId = record?.audioSessionId ?: 0
-                if (sessionId != 0) attachEffects(sessionId)
-                return
-            }
-            echoCanceler?.enabled = false
-            echoCanceler?.enabled = true
-        } catch (error: Exception) {
-            log("AEC reset failed: ${error.message}")
-        }
-    }
-
     private fun requestCallAudioFocus() {
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
@@ -333,6 +310,49 @@ class SipAudioEngine(context: Context) {
     private fun startThreads() {
         val input = record ?: return
         val output = track ?: return
+        trackThread = object : Thread("sip-rx") {
+            override fun run() {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+                val frame = ShortArray(FRAME_SAMPLES)
+                val silence = ShortArray(FRAME_SAMPLES)
+                try {
+                    for (i in 0 until 3) {
+                        output.write(silence, 0, FRAME_SAMPLES)
+                    }
+                    output.play()
+                } catch (error: Exception) {
+                    log("AudioTrack play failed: ${error.message}")
+                    return
+                }
+                while (running) {
+                    val count = SipNative.readRxPcm(frame, FRAME_SAMPLES)
+                    try {
+                        if (count > 0) {
+                            val rxRms = frameRms(frame, count)
+                            rxRecentEnv = max(rxRms, rxRecentEnv * 0.82f)
+                            output.write(frame, 0, count)
+                            if (recorder.isRecording()) {
+                                recorder.feedRx(frame, count)
+                            }
+                        } else {
+                            rxRecentEnv *= 0.82f
+                            output.write(silence, 0, FRAME_SAMPLES)
+                            if (recorder.isRecording()) {
+                                recorder.feedRx(silence, FRAME_SAMPLES)
+                            }
+                        }
+                    } catch (error: Exception) {
+                        break
+                    }
+                }
+                try {
+                    output.pause()
+                    output.flush()
+                } catch (_: Exception) {
+                }
+            }
+        }.also { it.start() }
+
         recordThread = object : Thread("sip-tx") {
             override fun run() {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
@@ -378,49 +398,6 @@ class SipAudioEngine(context: Context) {
                 }
                 try {
                     input.stop()
-                } catch (_: Exception) {
-                }
-            }
-        }.also { it.start() }
-
-        trackThread = object : Thread("sip-rx") {
-            override fun run() {
-                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-                val frame = ShortArray(FRAME_SAMPLES)
-                val silence = ShortArray(FRAME_SAMPLES)
-                try {
-                    for (i in 0 until 3) {
-                        output.write(silence, 0, FRAME_SAMPLES)
-                    }
-                    output.play()
-                } catch (error: Exception) {
-                    log("AudioTrack play failed: ${error.message}")
-                    return
-                }
-                while (running) {
-                    val count = SipNative.readRxPcm(frame, FRAME_SAMPLES)
-                    try {
-                        if (count > 0) {
-                            val rxRms = frameRms(frame, count)
-                            rxRecentEnv = max(rxRms, rxRecentEnv * 0.82f)
-                            output.write(frame, 0, count)
-                            if (recorder.isRecording()) {
-                                recorder.feedRx(frame, count)
-                            }
-                        } else {
-                            rxRecentEnv *= 0.82f
-                            output.write(silence, 0, FRAME_SAMPLES)
-                            if (recorder.isRecording()) {
-                                recorder.feedRx(silence, FRAME_SAMPLES)
-                            }
-                        }
-                    } catch (error: Exception) {
-                        break
-                    }
-                }
-                try {
-                    output.pause()
-                    output.flush()
                 } catch (_: Exception) {
                 }
             }

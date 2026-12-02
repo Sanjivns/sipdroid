@@ -10,17 +10,18 @@ import java.io.RandomAccessFile
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Non-blocking two-way 8 kHz 16-bit mono PCM WAV call recorder.
+ * Lock-free SPSC two-way 8 kHz 16-bit mono PCM WAV call recorder.
  *
- * Audio threads write into fixed circular sample rings without allocation or
- * disk I/O; a background writer mixes fixed 20 ms (160-sample) chunks into a
- * valid WAV file so slight TX/RX jitter never causes stutter.
+ * AudioRecord and AudioTrack threads write into dedicated single-producer,
+ * single-consumer sample rings with zero locks or allocations so recording
+ * never blocks live call audio.
  */
 class SipCallRecorder {
 
@@ -30,7 +31,7 @@ class SipCallRecorder {
         private const val BITS_PER_SAMPLE = 16
         private const val FRAME_SAMPLES = SipAudioEngine.FRAME_SAMPLES
         private const val WAV_HEADER_BYTES = 44L
-        private const val RING_CAPACITY = SAMPLE_RATE // 1.0 s per direction
+        private const val RING_CAPACITY = 16384 // power of 2 (~2.0 s per direction)
         private const val LEAD_THRESHOLD = FRAME_SAMPLES * 3 // 60 ms
 
         fun recordingsDir(context: Context): File =
@@ -42,69 +43,54 @@ class SipCallRecorder {
         }
     }
 
-    private class SampleRing(private val capacity: Int) {
-        private val buffer = ShortArray(capacity)
-        private var readPos = 0
-        private var writePos = 0
-        private var count = 0
+    /**
+     * Wait-free single-producer / single-consumer circular buffer of 16-bit PCM samples.
+     * Producer updates only [head]; consumer updates only [tail].
+     */
+    private class LockFreeSampleRing(capacityPowerOfTwo: Int) {
+        private val capacity = capacityPowerOfTwo
+        private val mask = capacityPowerOfTwo - 1
+        private val buffer = ShortArray(capacityPowerOfTwo)
+        private val head = AtomicInteger(0)
+        private val tail = AtomicInteger(0)
 
-        fun available(): Int = count
+        fun available(): Int = (head.get() - tail.get()).coerceIn(0, capacity)
 
         fun clear() {
-            readPos = 0
-            writePos = 0
-            count = 0
+            head.set(0)
+            tail.set(0)
         }
 
         fun write(src: ShortArray, len: Int) {
-            val total = len.coerceIn(0, src.size)
-            if (total == 0) return
-            val srcOffset = if (total > capacity) total - capacity else 0
-            val copyCount = total - srcOffset
-            val overflow = (count + copyCount) - capacity
-            if (overflow > 0) {
-                readPos = (readPos + overflow) % capacity
-                count -= overflow
+            val h = head.get()
+            val t = tail.get()
+            val used = h - t
+            val free = capacity - used
+            val count = len.coerceAtMost(src.size).coerceAtMost(free)
+            if (count <= 0) return
+            for (i in 0 until count) {
+                buffer[(h + i) and mask] = src[i]
             }
-            val first = minOf(copyCount, capacity - writePos)
-            System.arraycopy(src, srcOffset, buffer, writePos, first)
-            val second = copyCount - first
-            if (second > 0) {
-                System.arraycopy(src, srcOffset + first, buffer, 0, second)
-            }
-            writePos = (writePos + copyCount) % capacity
-            count += copyCount
+            head.lazySet(h + count)
         }
 
         fun read(dst: ShortArray, requested: Int): Int {
-            val toRead = requested.coerceAtMost(count).coerceAtMost(dst.size)
+            val t = tail.get()
+            val h = head.get()
+            val avail = (h - t).coerceIn(0, capacity)
+            val toRead = requested.coerceAtMost(avail).coerceAtMost(dst.size)
             if (toRead <= 0) return 0
-            val first = minOf(toRead, capacity - readPos)
-            System.arraycopy(buffer, readPos, dst, 0, first)
-            val second = toRead - first
-            if (second > 0) {
-                System.arraycopy(buffer, 0, dst, first, second)
+            for (i in 0 until toRead) {
+                dst[i] = buffer[(t + i) and mask]
             }
-            readPos = (readPos + toRead) % capacity
-            count -= toRead
+            tail.lazySet(t + toRead)
             return toRead
         }
     }
 
     private val lifecycleLock = Any()
-    private val ringLock = Any()
-    private val txRing = SampleRing(RING_CAPACITY)
-    private val rxRing = SampleRing(RING_CAPACITY)
-
-    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
-    private fun notifyLock() {
-        (ringLock as java.lang.Object).notifyAll()
-    }
-
-    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
-    private fun waitLock(ms: Long) {
-        (ringLock as java.lang.Object).wait(ms)
-    }
+    private val txRing = LockFreeSampleRing(RING_CAPACITY)
+    private val rxRing = LockFreeSampleRing(RING_CAPACITY)
 
     @Volatile
     private var recording = false
@@ -117,10 +103,8 @@ class SipCallRecorder {
     /** Starts recording into a new WAV file. Returns the file path or null on error. */
     fun start(context: Context, number: String): String? = synchronized(lifecycleLock) {
         if (recording) return activeFile?.absolutePath
-        synchronized(ringLock) {
-            txRing.clear()
-            rxRing.clear()
-        }
+        txRing.clear()
+        rxRing.clear()
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val dir = recordingsDir(context)
         val file = File(dir, "call_${timestamp}_${sanitizeNumber(number)}.wav")
@@ -150,9 +134,6 @@ class SipCallRecorder {
         synchronized(lifecycleLock) {
             if (!recording && writerThread == null) return null
             recording = false
-            synchronized(ringLock) {
-                notifyLock()
-            }
             thread = writerThread
             file = activeFile
             writerThread = null
@@ -162,10 +143,8 @@ class SipCallRecorder {
             thread?.join(1500)
         } catch (_: InterruptedException) {
         }
-        synchronized(ringLock) {
-            txRing.clear()
-            rxRing.clear()
-        }
+        txRing.clear()
+        rxRing.clear()
         return if (file != null && file.exists() && file.length() > WAV_HEADER_BYTES) {
             file.absolutePath
         } else {
@@ -174,28 +153,20 @@ class SipCallRecorder {
         }
     }
 
-    /** Non-blocking feed from the TX AudioRecord thread. */
+    /** Wait-free feed from the TX AudioRecord thread. */
     fun feedTx(samples: ShortArray, len: Int) {
         if (!recording || len <= 0) return
-        synchronized(ringLock) {
-            if (!recording) return
-            txRing.write(samples, len)
-            notifyLock()
-        }
+        txRing.write(samples, len)
     }
 
-    /** Non-blocking feed from the RX AudioTrack thread. */
+    /** Wait-free feed from the RX AudioTrack thread. */
     fun feedRx(samples: ShortArray, len: Int) {
         if (!recording || len <= 0) return
-        synchronized(ringLock) {
-            if (!recording) return
-            rxRing.write(samples, len)
-            notifyLock()
-        }
+        rxRing.write(samples, len)
     }
 
     private fun writeLoop(file: File, out: BufferedOutputStream) {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+        Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
         var dataBytes = 0L
         var rxHangoverEnv = 0f
         var txMixGain = 1f
@@ -204,28 +175,38 @@ class SipCallRecorder {
         val byteBuf = ByteArray(FRAME_SAMPLES * 2)
         try {
             while (true) {
+                val txAvail = txRing.available()
+                val rxAvail = rxRing.available()
+                val ready = (txAvail >= FRAME_SAMPLES && rxAvail >= FRAME_SAMPLES) ||
+                    txAvail >= LEAD_THRESHOLD ||
+                    rxAvail >= LEAD_THRESHOLD
+
+                if (!ready) {
+                    if (!recording) {
+                        if (txAvail == 0 && rxAvail == 0) break
+                    } else {
+                        try {
+                            Thread.sleep(15L)
+                        } catch (_: InterruptedException) {
+                        }
+                        continue
+                    }
+                }
+
                 var txRead = 0
                 var rxRead = 0
-                synchronized(ringLock) {
-                    while (recording && !readyToDrainLocked()) {
-                        waitLock(40)
-                    }
-                    val txAvail = txRing.available()
-                    val rxAvail = rxRing.available()
-                    if (txAvail == 0 && rxAvail == 0) {
-                        if (!recording) return@synchronized
-                    } else if (recording) {
-                        if (txAvail >= FRAME_SAMPLES) txRead = txRing.read(txBuf, FRAME_SAMPLES)
-                        if (rxAvail >= FRAME_SAMPLES) rxRead = rxRing.read(rxBuf, FRAME_SAMPLES)
-                    } else {
-                        txRead = txRing.read(txBuf, FRAME_SAMPLES)
-                        rxRead = rxRing.read(rxBuf, FRAME_SAMPLES)
-                    }
+                if (recording) {
+                    if (txAvail >= FRAME_SAMPLES) txRead = txRing.read(txBuf, FRAME_SAMPLES)
+                    if (rxAvail >= FRAME_SAMPLES) rxRead = rxRing.read(rxBuf, FRAME_SAMPLES)
+                } else {
+                    txRead = txRing.read(txBuf, FRAME_SAMPLES)
+                    rxRead = rxRing.read(rxBuf, FRAME_SAMPLES)
                 }
 
                 if (txRead == 0 && rxRead == 0) {
                     if (!recording) break else continue
                 }
+
                 val frameLen = if (recording) FRAME_SAMPLES else maxOf(txRead, rxRead)
                 val rxRms = frameRms(rxBuf, rxRead)
                 val txRms = frameRms(txBuf, txRead)
@@ -277,14 +258,6 @@ class SipCallRecorder {
             if (sample < 0f) -knee else knee
         }
         return limited.roundToInt().coerceIn(-32768, 32767)
-    }
-
-    private fun readyToDrainLocked(): Boolean {
-        val txAvail = txRing.available()
-        val rxAvail = rxRing.available()
-        return (txAvail >= FRAME_SAMPLES && rxAvail >= FRAME_SAMPLES) ||
-            txAvail >= LEAD_THRESHOLD ||
-            rxAvail >= LEAD_THRESHOLD
     }
 
     private fun writePlaceholderHeader(out: BufferedOutputStream) {
