@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.net.Uri
+import android.provider.CallLog
 import android.provider.ContactsContract
 import java.io.File
 
@@ -21,6 +22,7 @@ class SipCallStatsDb private constructor(context: Context) :
         val incomingCalls: Int,
         val missedCalls: Int,
         val recordedCalls: Int,
+        val answeredCalls: Int,
     )
 
     data class NumberStat(
@@ -76,7 +78,7 @@ class SipCallStatsDb private constructor(context: Context) :
         /** Best-effort contact name lookup for a phone/SIP number. */
         fun resolveContactName(context: Context, number: String): String {
             if (number.isBlank()) return ""
-            return try {
+            val fromContacts = try {
                 val uri = Uri.withAppendedPath(
                     ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
                     Uri.encode(number),
@@ -89,6 +91,48 @@ class SipCallStatsDb private constructor(context: Context) :
                     null,
                 )?.use { cursor ->
                     if (cursor.moveToFirst()) cursor.getString(0).orEmpty().trim() else ""
+                }.orEmpty()
+            } catch (_: SecurityException) {
+                ""
+            } catch (_: Exception) {
+                ""
+            }
+            if (fromContacts.isNotEmpty()) return fromContacts
+            return resolveCachedCallLogName(context, number)
+        }
+
+        private fun resolveCachedCallLogName(context: Context, number: String): String {
+            val targetDigits = number.replace(Regex("[^0-9]"), "")
+            val targetTail = if (targetDigits.length >= 7) targetDigits.takeLast(10) else targetDigits
+            return try {
+                context.contentResolver.query(
+                    CallLog.Calls.CONTENT_URI,
+                    arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME),
+                    null,
+                    null,
+                    "${CallLog.Calls.DATE} DESC",
+                )?.use { cursor ->
+                    var checked = 0
+                    while (cursor.moveToNext() && checked < 200) {
+                        checked++
+                        val cachedName = cursor.getString(1).orEmpty().trim()
+                        if (cachedName.isEmpty()) continue
+                        val rowNumber = cursor.getString(0).orEmpty().trim()
+                        if (rowNumber.equals(number.trim(), ignoreCase = true)) {
+                            return@use cachedName
+                        }
+                        if (targetDigits.isNotEmpty()) {
+                            val rowDigits = rowNumber.replace(Regex("[^0-9]"), "")
+                            if (rowDigits == targetDigits) return@use cachedName
+                            if (targetTail.length >= 7 &&
+                                rowDigits.length >= 7 &&
+                                rowDigits.takeLast(10) == targetTail
+                            ) {
+                                return@use cachedName
+                            }
+                        }
+                    }
+                    ""
                 }.orEmpty()
             } catch (_: SecurityException) {
                 ""
@@ -163,7 +207,8 @@ class SipCallStatsDb private constructor(context: Context) :
                 COALESCE(SUM(CASE WHEN direction = $DIR_OUTGOING THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(CASE WHEN direction = $DIR_INCOMING THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(CASE WHEN direction = $DIR_MISSED THEN 1 ELSE 0 END), 0),
-                COALESCE(SUM(CASE WHEN recording_path IS NOT NULL AND recording_path != '' THEN 1 ELSE 0 END), 0)
+                COALESCE(SUM(CASE WHEN recording_path IS NOT NULL AND recording_path != '' THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN duration_sec > 0 THEN 1 ELSE 0 END), 0)
             FROM $TABLE
             WHERE started_at >= ?
         """.trimIndent()
@@ -176,10 +221,11 @@ class SipCallStatsDb private constructor(context: Context) :
                     incomingCalls = cursor.getInt(3),
                     missedCalls = cursor.getInt(4),
                     recordedCalls = cursor.getInt(5),
+                    answeredCalls = cursor.getInt(6),
                 )
             }
         }
-        return StatsSummary(0L, 0, 0, 0, 0, 0)
+        return StatsSummary(0L, 0, 0, 0, 0, 0, 0)
     }
 
     fun getPerNumberStats(sinceEpochMs: Long = 0L, limit: Int = 50): List<NumberStat> {
@@ -229,6 +275,12 @@ class SipCallStatsDb private constructor(context: Context) :
                 val path = cursor.getString(6).orEmpty()
                 val file = File(path)
                 if (!file.exists() || file.length() <= 44L) continue
+                val dbDuration = cursor.getLong(5)
+                val duration = if (dbDuration > 0L) {
+                    dbDuration
+                } else {
+                    ((file.length() - 44L) / 16000L).coerceAtLeast(1L)
+                }
                 result.add(
                     CallRecording(
                         id = cursor.getLong(0),
@@ -236,7 +288,7 @@ class SipCallStatsDb private constructor(context: Context) :
                         displayName = cursor.getString(2).orEmpty(),
                         direction = cursor.getInt(3),
                         startedAt = cursor.getLong(4),
-                        durationSec = cursor.getLong(5),
+                        durationSec = duration,
                         path = path,
                     ),
                 )

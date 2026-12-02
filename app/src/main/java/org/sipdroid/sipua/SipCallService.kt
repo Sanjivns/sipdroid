@@ -77,7 +77,13 @@ class SipCallService : Service() {
                 val incoming = intent.getBooleanExtra(EXTRA_INCOMING, false)
                 startForegroundCompat(NOTIFICATION_CALL, callNotification(caller, incoming))
             }
-            ACTION_ANSWER -> SipCallController.answer()
+            ACTION_ANSWER -> {
+                SipCallController.answer()
+                val showInCall = Intent(this, SipInCallActivity::class.java)
+                    .setAction("org.sipdroid.sipua.action.INCOMING_CALL")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(showInCall)
+            }
             ACTION_HANGUP -> SipCallController.hangup()
             else -> {
                 stopSelf()

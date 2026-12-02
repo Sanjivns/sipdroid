@@ -209,8 +209,10 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
     }
 
     private fun startChronometer() {
+        val base = SipCallController.connectedElapsedRealtime()
+            .takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
+        chronometer.base = base
         if (chronometer.visibility != View.VISIBLE) {
-            chronometer.base = SystemClock.elapsedRealtime()
             chronometer.start()
             chronometer.visibility = View.VISIBLE
         }
@@ -231,10 +233,18 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         super.onStart()
         SipCallController.addListener(this)
         bluetoothContainer.visibility = if (SipCallController.hasBluetooth()) View.VISIBLE else View.GONE
+        muted = SipCallController.isMuted()
         bluetooth = SipCallController.isBluetoothOn()
+        setToggle(findViewById(R.id.ctrl_mute), muted)
         setToggle(findViewById(R.id.ctrl_speaker), SipCallController.isSpeakerOn())
         setToggle(findViewById(R.id.ctrl_bluetooth), bluetooth)
         updateRecordingUi(SipCallController.isRecording())
+        render(
+            SipCallController.currentCallState(),
+            SipCallController.currentRemoteUri(),
+            SipCallController.currentDisplayName(),
+            SipCallController.currentDetail(),
+        )
     }
 
     override fun onStop() {

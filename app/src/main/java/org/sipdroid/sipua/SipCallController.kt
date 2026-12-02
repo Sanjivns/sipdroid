@@ -1,9 +1,11 @@
 package org.sipdroid.sipua
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
@@ -89,10 +91,16 @@ object SipCallController : SipCallbacks {
     private var speakerOn = false
 
     @Volatile
+    private var muted = false
+
+    @Volatile
     private var sessionNumber = ""
 
     @Volatile
     private var sessionDisplayName = ""
+
+    @Volatile
+    private var pendingOutgoingName = ""
 
     @Volatile
     private var sessionDirection = SipCallStatsDb.DIR_OUTGOING
@@ -102,6 +110,9 @@ object SipCallController : SipCallbacks {
 
     @Volatile
     private var sessionConnectedAt = 0L
+
+    @Volatile
+    private var sessionConnectedElapsed = 0L
 
     @Volatile
     private var sessionRecordingPath: String? = null
@@ -192,7 +203,15 @@ object SipCallController : SipCallbacks {
         updateService()
     }
 
-    fun placeCall(target: String): Boolean = configured && SipNative.placeCall(target)
+    fun placeCall(target: String, contactName: String = ""): Boolean {
+        if (!configured) return false
+        pendingOutgoingName = contactName.trim()
+        val ok = SipNative.placeCall(target)
+        if (!ok) {
+            pendingOutgoingName = ""
+        }
+        return ok
+    }
 
     fun answer() {
         SipNative.answerCall()
@@ -203,8 +222,13 @@ object SipCallController : SipCallbacks {
     }
 
     fun setMuted(muted: Boolean) {
+        this.muted = muted
         audio?.setMuted(muted)
     }
+
+    fun isMuted(): Boolean = muted
+
+    fun connectedElapsedRealtime(): Long = sessionConnectedElapsed
 
     fun setHeld(held: Boolean) {
         SipNative.setHeld(held)
@@ -360,13 +384,36 @@ object SipCallController : SipCallbacks {
         val previousState = callState
         callState = state
         remoteUri = uri
-        displayName = name
         lastDetail = detail
+        var effectiveName = name.trim()
         if (state != STATE_IDLE) {
             val cleaned = SipCallStatsDb.cleanSipNumber(uri)
+            val rawName = name.trim()
+            val cleanedIncomingName = if (rawName.startsWith("sip:", ignoreCase = true) ||
+                rawName.startsWith("sips:", ignoreCase = true)
+            ) {
+                SipCallStatsDb.cleanSipNumber(rawName)
+            } else {
+                rawName
+            }
+            val sameNumber = sessionNumber.equals(cleaned, ignoreCase = true)
+            val candidateName = when {
+                cleanedIncomingName.isNotBlank() &&
+                    !cleanedIncomingName.equals(cleaned, ignoreCase = true) -> cleanedIncomingName
+                pendingOutgoingName.isNotBlank() -> pendingOutgoingName
+                sameNumber &&
+                    sessionDisplayName.isNotBlank() &&
+                    !sessionDisplayName.equals(cleaned, ignoreCase = true) -> sessionDisplayName
+                appContext != null && cleaned.isNotBlank() ->
+                    SipCallStatsDb.resolveContactName(appContext!!, cleaned)
+                else -> ""
+            }
+            effectiveName = candidateName
+            displayName = candidateName
             if (previousState == STATE_IDLE || sessionStartedAt == 0L) {
                 sessionStartedAt = System.currentTimeMillis()
                 sessionConnectedAt = 0L
+                sessionConnectedElapsed = 0L
                 sessionRecordingPath = null
                 sessionDirection = if (state == STATE_INCOMING) {
                     SipCallStatsDb.DIR_INCOMING
@@ -374,18 +421,19 @@ object SipCallController : SipCallbacks {
                     SipCallStatsDb.DIR_OUTGOING
                 }
                 sessionNumber = cleaned
-                sessionDisplayName = name.trim()
+                sessionDisplayName = candidateName
             } else {
                 if (sessionNumber.isBlank() && cleaned.isNotBlank()) {
                     sessionNumber = cleaned
                 }
-                if (sessionDisplayName.isBlank() && name.isNotBlank()) {
-                    sessionDisplayName = name.trim()
+                if (candidateName.isNotBlank()) {
+                    sessionDisplayName = candidateName
                 }
             }
             if (state == STATE_ACTIVE) {
                 if (sessionConnectedAt == 0L) {
                     sessionConnectedAt = System.currentTimeMillis()
+                    sessionConnectedElapsed = SystemClock.elapsedRealtime()
                 }
                 val ctx = appContext
                 if (ctx != null && autoRecordEnabled(ctx) && !isRecording()) {
@@ -394,19 +442,29 @@ object SipCallController : SipCallbacks {
             }
         } else {
             val endedAt = System.currentTimeMillis()
+            audio?.stop()
             val stoppedPath = audio?.stopRecording()
             val finalRecordingPath = stoppedPath ?: sessionRecordingPath
             notifyRecordingState(false)
+            muted = false
             speakerOn = false
             audio?.release()
 
             val recordedNumber = sessionNumber.ifBlank { SipCallStatsDb.cleanSipNumber(uri) }
-            val recordedName = sessionDisplayName.ifBlank { name.trim() }
+            val recordedName = sessionDisplayName.ifBlank {
+                effectiveName.ifBlank { displayName }
+            }
             val startedAt = if (sessionStartedAt > 0L) sessionStartedAt else endedAt
-            val durationSec = if (sessionConnectedAt > 0L) {
+            var durationSec = if (sessionConnectedAt > 0L) {
                 ((endedAt - sessionConnectedAt) / 1000L).coerceAtLeast(1L)
             } else {
                 0L
+            }
+            if (durationSec == 0L && !finalRecordingPath.isNullOrBlank()) {
+                val wav = File(finalRecordingPath)
+                if (wav.exists() && wav.length() > 44L) {
+                    durationSec = ((wav.length() - 44L) / 16000L).coerceAtLeast(1L)
+                }
             }
             val finalDirection = if (sessionDirection == SipCallStatsDb.DIR_INCOMING && sessionConnectedAt == 0L) {
                 SipCallStatsDb.DIR_MISSED
@@ -414,11 +472,14 @@ object SipCallController : SipCallbacks {
                 sessionDirection
             }
 
+            displayName = ""
+            pendingOutgoingName = ""
             sessionNumber = ""
             sessionDisplayName = ""
             sessionDirection = SipCallStatsDb.DIR_OUTGOING
             sessionStartedAt = 0L
             sessionConnectedAt = 0L
+            sessionConnectedElapsed = 0L
             sessionRecordingPath = null
 
             val ctx = appContext
@@ -441,7 +502,7 @@ object SipCallController : SipCallbacks {
             }
         }
         for (listener in listeners) {
-            listener.onCallState(state, uri, name, detail)
+            listener.onCallState(state, uri, effectiveName, detail)
         }
         updateService()
     }
@@ -467,7 +528,7 @@ object SipCallController : SipCallbacks {
             when {
                 callState != STATE_IDLE -> SipCallService.startCall(
                     context,
-                    displayName.ifEmpty { remoteUri },
+                    displayName.ifBlank { SipCallStatsDb.cleanSipNumber(remoteUri) },
                     callState == STATE_INCOMING,
                 )
                 registered && statusNotificationsEnabled(context) ->
@@ -763,6 +824,125 @@ object SipCallController : SipCallbacks {
         )
         return account
     }
+
+    fun exportBackupJson(context: Context): String {
+        val accounts = listAccounts(context)
+        val activeId = activeAccountId(context)
+        val accountsArray = JSONArray()
+        for (acc in accounts) {
+            accountsArray.put(
+                JSONObject().apply {
+                    put("id", acc.id)
+                    put("label", acc.label)
+                    put("username", acc.username)
+                    put("password", acc.password)
+                    put("server", acc.server)
+                    put("port", acc.port)
+                    put("transport", acc.transport)
+                },
+            )
+        }
+        val settingsObj = JSONObject().apply {
+            put("codecPreference", codecPreference(context))
+            put("audioEffectsEnabled", audioEffectsEnabled(context))
+            put("autoRecordEnabled", autoRecordEnabled(context))
+            put("statusNotificationsEnabled", statusNotificationsEnabled(context))
+        }
+        return JSONObject().apply {
+            put("version", 1)
+            put("exportedAt", System.currentTimeMillis())
+            if (activeId != null) put("activeAccountId", activeId)
+            put("accounts", accountsArray)
+            put("settings", settingsObj)
+        }.toString(2)
+    }
+
+    fun importBackupJson(context: Context, rawJson: String): ImportResult {
+        val root = try {
+            JSONObject(rawJson)
+        } catch (error: Exception) {
+            throw IllegalArgumentException("Invalid JSON backup file")
+        }
+        val accountsArray = root.optJSONArray("accounts")
+        val settingsObj = root.optJSONObject("settings")
+        if (accountsArray == null && settingsObj == null) {
+            throw IllegalArgumentException("Backup file contains no accounts or settings")
+        }
+
+        if (settingsObj != null) {
+            if (settingsObj.has("codecPreference")) {
+                setCodecPreference(context, settingsObj.optString("codecPreference", "auto"))
+            }
+            if (settingsObj.has("audioEffectsEnabled")) {
+                setAudioEffectsEnabled(context, settingsObj.optBoolean("audioEffectsEnabled", true))
+            }
+            if (settingsObj.has("autoRecordEnabled")) {
+                setAutoRecordEnabled(context, settingsObj.optBoolean("autoRecordEnabled", false))
+            }
+            if (settingsObj.has("statusNotificationsEnabled")) {
+                setStatusNotificationsEnabled(
+                    context,
+                    settingsObj.optBoolean("statusNotificationsEnabled", true),
+                )
+            }
+        }
+
+        val merged = listAccounts(context).toMutableList()
+        var importedCount = 0
+        var firstImportedId: String? = null
+        if (accountsArray != null) {
+            for (i in 0 until accountsArray.length()) {
+                val obj = accountsArray.optJSONObject(i) ?: continue
+                val rawUser = obj.optString("username").trim()
+                val rawServer = obj.optString("server").trim()
+                if (rawUser.isEmpty() || (rawServer.isEmpty() && !rawUser.contains('@'))) continue
+                val candidateId = obj.optString("id").ifBlank {
+                    "acc_${UUID.randomUUID().toString().take(8)}"
+                }
+                val normalized = normalizeAccountInput(
+                    id = candidateId,
+                    label = obj.optString("label"),
+                    username = rawUser,
+                    password = obj.optString("password"),
+                    server = rawServer,
+                    port = obj.optInt("port", 5060),
+                    transport = obj.optString("transport", "udp"),
+                )
+                val existingIndex = merged.indexOfFirst {
+                    it.id == normalized.id ||
+                        (it.username == normalized.username &&
+                            it.server.equals(normalized.server, ignoreCase = true) &&
+                            it.port == normalized.port)
+                }
+                val saved = if (existingIndex >= 0) {
+                    val kept = normalized.copy(id = merged[existingIndex].id)
+                    merged[existingIndex] = kept
+                    kept
+                } else {
+                    merged.add(normalized)
+                    normalized
+                }
+                if (firstImportedId == null) firstImportedId = saved.id
+                importedCount++
+            }
+        }
+
+        var activated = false
+        if (merged.isNotEmpty()) {
+            val requestedActive = root.optString("activeAccountId").takeIf { id ->
+                merged.any { it.id == id }
+            }
+            val nextActive = requestedActive ?: firstImportedId ?: activeAccountId(context) ?: merged.first().id
+            writeAccounts(context, merged, nextActive)
+            activated = register(context)
+        }
+        return ImportResult(importedAccounts = importedCount, activated = activated)
+    }
+
+    data class ImportResult(
+        val importedAccounts: Int,
+        val activated: Boolean,
+    )
 
     data class SavedAccount(
         val id: String = "",

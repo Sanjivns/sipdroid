@@ -86,7 +86,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
         setContentView(R.layout.sipdroid)
         bindViews()
         SipCallController.initialize(this)
-        adapter = SipRecentsAdapter(this) { call -> startCall(call.number) }
+        adapter = SipRecentsAdapter(this) { call -> startCall(call.number, call.name.orEmpty()) }
         recentList.adapter = adapter
         wireTopBar()
         wireTabs()
@@ -242,14 +242,15 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
         }
     }
 
-    private fun startCall(target: String) {
+    private fun startCall(target: String, displayName: String = "") {
         if (target.isEmpty()) return
-        if (!SipCallController.placeCall(target)) {
+        if (!SipCallController.placeCall(target, displayName)) {
             Toast.makeText(this, "Not registered", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun pressKey(key: View, digit: String) {
+        key.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
         key.animate().scaleX(0.92f).scaleY(0.92f).setDuration(60).withEndAction {
             key.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
         }.start()
@@ -313,8 +314,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
     ) {
         statsTotalTime.text = SipCallStatsDb.formatDuration(summary.totalDurationSec)
         statsTotalCalls.text = summary.totalCalls.toString()
-        val connectedCalls = (summary.outgoingCalls + summary.incomingCalls).coerceAtLeast(0)
-        val avgSec = if (connectedCalls > 0) summary.totalDurationSec / connectedCalls else 0L
+        val avgSec = if (summary.answeredCalls > 0) summary.totalDurationSec / summary.answeredCalls else 0L
         statsAvgDuration.text = SipCallStatsDb.formatDuration(avgSec)
         statsTotalRecordings.text = recordings.size.toString()
 
@@ -348,7 +348,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
             } else {
                 0
             }
-            row.setOnClickListener { startCall(stat.number) }
+            row.setOnClickListener { startCall(stat.number, stat.displayName) }
             statsNumbersContainer.addView(row)
         }
 

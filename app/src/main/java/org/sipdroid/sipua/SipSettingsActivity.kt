@@ -1,6 +1,7 @@
 package org.sipdroid.sipua
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.text.InputType
@@ -14,9 +15,19 @@ import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import java.io.ByteArrayOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** Grouped PenguinOS settings: accounts, codecs, audio, network and notifications. */
+/** Grouped PenguinOS settings: accounts, codecs, audio, network, notifications and backups. */
 class SipSettingsActivity : android.app.Activity(), SipCallController.Listener {
+
+    companion object {
+        private const val REQ_EXPORT_BACKUP = 2001
+        private const val REQ_IMPORT_BACKUP = 2002
+        private const val MAX_BACKUP_BYTES = 512 * 1024
+    }
 
     private lateinit var accountsContainer: LinearLayout
     private lateinit var codecsValue: TextView
@@ -63,6 +74,9 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener {
         statusSwitch.setOnCheckedChangeListener { _, checked ->
             SipCallController.setStatusNotificationsEnabled(this, checked)
         }
+
+        findViewById<View>(R.id.export_backup_row).setOnClickListener { confirmExportBackup() }
+        findViewById<View>(R.id.import_backup_row).setOnClickListener { launchImportBackup() }
         render()
     }
 
@@ -323,6 +337,93 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener {
             setText(value ?: "")
             setSingleLine(true)
         }
+
+    private fun confirmExportBackup() {
+        AlertDialog.Builder(this)
+            .setTitle("Export backup?")
+            .setMessage("The backup file contains your SIP account passwords in plain JSON. Keep it private.")
+            .setPositiveButton("Export") { _, _ ->
+                val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_TITLE, "sipdroid-backup-$stamp.json")
+                }
+                startActivityForResult(intent, REQ_EXPORT_BACKUP)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun launchImportBackup() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain"))
+        }
+        startActivityForResult(intent, REQ_IMPORT_BACKUP)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (requestCode) {
+            REQ_EXPORT_BACKUP -> {
+                try {
+                    val json = SipCallController.exportBackupJson(this)
+                    val out = contentResolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("Unable to open output stream")
+                    out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                    Toast.makeText(this, "Backup exported", Toast.LENGTH_SHORT).show()
+                } catch (error: Exception) {
+                    Toast.makeText(
+                        this,
+                        "Export failed: ${error.message ?: "error"}",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+            REQ_IMPORT_BACKUP -> {
+                try {
+                    val input = contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException("Unable to read selected file")
+                    val text = input.use { stream ->
+                        val buffer = ByteArray(4096)
+                        val out = ByteArrayOutputStream()
+                        var total = 0
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read <= 0) break
+                            total += read
+                            if (total > MAX_BACKUP_BYTES) {
+                                throw IllegalArgumentException("Backup file is too large")
+                            }
+                            out.write(buffer, 0, read)
+                        }
+                        out.toString(Charsets.UTF_8.name())
+                    }
+                    val result = SipCallController.importBackupJson(this, text)
+                    audioEffectsSwitch.isChecked = SipCallController.audioEffectsEnabled(this)
+                    autoRecordSwitch.isChecked = SipCallController.autoRecordEnabled(this)
+                    statusSwitch.isChecked = SipCallController.statusNotificationsEnabled(this)
+                    render()
+                    Toast.makeText(
+                        this,
+                        "Imported ${result.importedAccounts} account(s) & settings",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } catch (error: Exception) {
+                    Toast.makeText(
+                        this,
+                        "Import failed: ${error.message ?: "invalid backup"}",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
+    }
 
     override fun onRegistrationState(registered: Boolean, reason: String) {
         runOnUiThread { render() }
