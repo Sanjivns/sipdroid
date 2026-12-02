@@ -70,9 +70,14 @@ class SipCallService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val manager = getSystemService(NotificationManager::class.java)
         when (intent?.action) {
-            ACTION_STATUS -> startForegroundCompat(NOTIFICATION_STATUS, statusNotification())
+            ACTION_STATUS -> {
+                manager?.cancel(NOTIFICATION_CALL)
+                startForegroundCompat(NOTIFICATION_STATUS, statusNotification())
+            }
             ACTION_CALL -> {
+                manager?.cancel(NOTIFICATION_STATUS)
                 val caller = intent.getStringExtra(EXTRA_CALLER).orEmpty()
                 val incoming = intent.getBooleanExtra(EXTRA_INCOMING, false)
                 startForegroundCompat(NOTIFICATION_CALL, callNotification(caller, incoming))

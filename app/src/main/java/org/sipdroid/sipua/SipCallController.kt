@@ -240,7 +240,6 @@ object SipCallController : SipCallbacks {
 
     fun setSpeaker(on: Boolean) {
         speakerOn = on
-        if (on) audio?.setBluetooth(false)
         audio?.setSpeaker(on)
     }
 
@@ -248,7 +247,6 @@ object SipCallController : SipCallbacks {
 
     fun setBluetooth(on: Boolean) {
         if (on) speakerOn = false
-        audio?.setSpeaker(speakerOn)
         audio?.setBluetooth(on)
     }
 
@@ -847,6 +845,7 @@ object SipCallController : SipCallbacks {
             put("audioEffectsEnabled", audioEffectsEnabled(context))
             put("autoRecordEnabled", autoRecordEnabled(context))
             put("statusNotificationsEnabled", statusNotificationsEnabled(context))
+            put("autoUpdateEnabled", SipAppUpdater.autoDownloadEnabled(context))
         }
         return JSONObject().apply {
             put("version", 1)
@@ -883,6 +882,12 @@ object SipCallController : SipCallbacks {
                 setStatusNotificationsEnabled(
                     context,
                     settingsObj.optBoolean("statusNotificationsEnabled", true),
+                )
+            }
+            if (settingsObj.has("autoUpdateEnabled")) {
+                SipAppUpdater.setAutoDownloadEnabled(
+                    context,
+                    settingsObj.optBoolean("autoUpdateEnabled", true),
                 )
             }
         }

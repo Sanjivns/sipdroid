@@ -476,6 +476,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "audio/wav"
             putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newRawUri("Call recording", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(intent, "Share recording"))

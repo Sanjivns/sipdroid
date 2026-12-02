@@ -452,6 +452,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
                     audioEffectsSwitch.isChecked = SipCallController.audioEffectsEnabled(this)
                     autoRecordSwitch.isChecked = SipCallController.autoRecordEnabled(this)
                     statusSwitch.isChecked = SipCallController.statusNotificationsEnabled(this)
+                    autoUpdateSwitch.isChecked = SipAppUpdater.autoDownloadEnabled(this)
                     render()
                     Toast.makeText(
                         this,

@@ -4,8 +4,10 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileNotFoundException
 
@@ -19,13 +21,50 @@ class SipRecordingProvider : ContentProvider() {
 
     override fun onCreate(): Boolean = true
 
+    private fun resolveRecordingFile(uri: Uri): File? {
+        val ctx = context ?: return null
+        val name = uri.lastPathSegment
+            ?.takeIf { it.isNotBlank() && it.endsWith(".wav") && !it.contains('/') && !it.contains("..") }
+            ?: return null
+        val dir = File(ctx.filesDir, "recordings").canonicalFile
+        val file = File(dir, name).canonicalFile
+        if (file.parentFile != dir || !file.exists()) return null
+        return file
+    }
+
     override fun query(
         uri: Uri,
         projection: Array<out String>?,
         selection: String?,
         selectionArgs: Array<out String>?,
         sortOrder: String?,
-    ): Cursor? = null
+    ): Cursor? {
+        val file = resolveRecordingFile(uri) ?: return null
+        val cols = projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        val resultCols = ArrayList<String>(cols.size)
+        val values = ArrayList<Any>(cols.size)
+        for (col in cols) {
+            when (col) {
+                OpenableColumns.DISPLAY_NAME -> {
+                    resultCols.add(OpenableColumns.DISPLAY_NAME)
+                    values.add(file.name)
+                }
+                OpenableColumns.SIZE -> {
+                    resultCols.add(OpenableColumns.SIZE)
+                    values.add(file.length())
+                }
+            }
+        }
+        if (resultCols.isEmpty()) {
+            resultCols.add(OpenableColumns.DISPLAY_NAME)
+            values.add(file.name)
+            resultCols.add(OpenableColumns.SIZE)
+            values.add(file.length())
+        }
+        return MatrixCursor(resultCols.toTypedArray(), 1).apply {
+            addRow(values.toTypedArray())
+        }
+    }
 
     override fun getType(uri: Uri): String = "audio/wav"
 
@@ -45,15 +84,7 @@ class SipRecordingProvider : ContentProvider() {
         if (mode != "r") {
             throw FileNotFoundException("Read-only provider")
         }
-        val ctx = context ?: throw FileNotFoundException("Missing context")
-        val name = uri.lastPathSegment
-            ?.takeIf { it.isNotBlank() && it.endsWith(".wav") && !it.contains('/') && !it.contains("..") }
-            ?: throw FileNotFoundException("Invalid recording URI")
-        val dir = File(ctx.filesDir, "recordings").canonicalFile
-        val file = File(dir, name).canonicalFile
-        if (file.parentFile != dir || !file.exists()) {
-            throw FileNotFoundException("Recording not found")
-        }
+        val file = resolveRecordingFile(uri) ?: throw FileNotFoundException("Recording not found")
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 }

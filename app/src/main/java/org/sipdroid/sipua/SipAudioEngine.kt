@@ -121,6 +121,7 @@ class SipAudioEngine(context: Context) {
             releaseRecord()
             releaseTrack()
             muted = false
+            SipNative.setMuted(false)
             speakerOn = false
             bluetoothOn = false
             try {

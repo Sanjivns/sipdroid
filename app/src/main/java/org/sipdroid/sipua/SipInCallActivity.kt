@@ -110,9 +110,7 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
             bluetooth = !bluetooth
             SipCallController.setBluetooth(bluetooth)
             setToggle(findViewById(R.id.ctrl_bluetooth), bluetooth)
-            if (!bluetooth) {
-                setToggle(findViewById(R.id.ctrl_speaker), SipCallController.isSpeakerOn())
-            }
+            setToggle(findViewById(R.id.ctrl_speaker), SipCallController.isSpeakerOn())
         }
         findViewById<ImageButton>(R.id.ctrl_dialpad).setOnClickListener {
             dtmfOverlay.visibility = View.VISIBLE
