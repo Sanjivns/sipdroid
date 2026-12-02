@@ -111,6 +111,7 @@ fn registers_and_places_a_call_over_real_udp() {
 
     assert!(core.place_call("100"));
     let (invite, source) = receive(&server, Method::Invite);
+    assert!(core.has_active_call());
     server
         .send_to(&response(&invite, 486, "Busy Here").to_bytes(), source)
         .unwrap();
@@ -119,4 +120,29 @@ fn registers_and_places_a_call_over_real_udp() {
         "call to end",
     );
     assert_eq!(callbacks.detail.lock().unwrap().as_str(), "Busy");
+    assert!(!core.has_active_call());
+}
+
+#[test]
+fn an_idle_core_has_no_active_call() {
+    let server = UdpSocket::bind("127.0.0.1:0").expect("bind test server");
+    let port = server.local_addr().unwrap().port();
+    server
+        .set_read_timeout(Some(Duration::from_millis(250)))
+        .unwrap();
+
+    let callbacks = Arc::new(RecordingCallbacks::new());
+    let core = NativeCore::start(
+        CoreConfig {
+            username: "alice".into(),
+            password: "secret".into(),
+            server: "127.0.0.1".into(),
+            port,
+            transport: Transport::Udp,
+        },
+        callbacks.clone(),
+    )
+    .expect("start core");
+
+    assert!(!core.has_active_call());
 }

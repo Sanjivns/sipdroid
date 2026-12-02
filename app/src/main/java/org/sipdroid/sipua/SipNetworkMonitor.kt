@@ -30,6 +30,9 @@ object SipNetworkMonitor {
     private var callback: ConnectivityManager.NetworkCallback? = null
 
     @Volatile
+    private var activeNetwork: Network? = null
+
+    @Volatile
     private var pending = false
 
     fun start(context: Context) {
@@ -38,8 +41,24 @@ object SipNetworkMonitor {
             context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE)
                 as? ConnectivityManager ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = schedule()
-            override fun onLost(network: Network) = schedule()
+            override fun onAvailable(network: Network) {
+                val current = activeNetwork
+                if (current == null) {
+                    activeNetwork = network
+                    return
+                }
+                if (current != network) {
+                    activeNetwork = network
+                    schedule()
+                }
+            }
+
+            override fun onLost(network: Network) {
+                if (activeNetwork == network) {
+                    activeNetwork = null
+                    schedule()
+                }
+            }
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -59,6 +78,9 @@ object SipNetworkMonitor {
     }
 
     fun stop() {
+        activeNetwork = null
+        handler.removeCallbacks(debounce)
+        pending = false
         val callback = this.callback ?: return
         try {
             manager?.unregisterNetworkCallback(callback)
@@ -66,8 +88,6 @@ object SipNetworkMonitor {
         }
         this.callback = null
         this.manager = null
-        handler.removeCallbacks(debounce)
-        pending = false
     }
 
     private fun schedule() {

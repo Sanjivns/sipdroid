@@ -250,9 +250,17 @@ pub extern "system" fn Java_org_sipdroid_sipua_SipNative_onNetworkChanged<'local
     _env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) {
-    let (config, callbacks) = {
+    let (config, callbacks, had_call) = {
         let guard = lock(state());
-        (guard.config.clone(), Arc::clone(&guard.callbacks))
+        (
+            guard.config.clone(),
+            Arc::clone(&guard.callbacks),
+            guard
+                .core
+                .as_ref()
+                .map(|core| core.has_active_call())
+                .unwrap_or(false),
+        )
     };
     let Some(config) = config else {
         with_core(|core| core.on_network_changed());
@@ -260,9 +268,12 @@ pub extern "system" fn Java_org_sipdroid_sipua_SipNative_onNetworkChanged<'local
     };
     // Rebind sockets for the new interface and re-register from scratch. An
     // active call cannot survive an interface change without ICE, so tell the
-    // UI it is gone before the old core is dropped.
-    callbacks.on_media_active(false, 8000);
-    callbacks.on_call_state(0, "", "", "Network changed");
+    // UI it is gone before the old core is dropped. Do not emit fake call
+    // callbacks when the account was simply idle.
+    if had_call {
+        callbacks.on_media_active(false, 8000);
+        callbacks.on_call_state(0, "", "", "Network changed");
+    }
     let callback_trait: Arc<dyn CoreCallbacks> = callbacks.clone();
     match NativeCore::start(config.clone(), callback_trait) {
         Ok(core) => {

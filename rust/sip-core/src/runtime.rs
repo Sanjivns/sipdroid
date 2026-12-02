@@ -317,6 +317,10 @@ impl NativeCore {
         self.shared.rx.read(out)
     }
 
+    pub fn has_active_call(&self) -> bool {
+        lock(&self.engine).call_state() != crate::engine::CallState::Idle
+    }
+
     fn now(&self) -> u64 {
         elapsed_ms(self.start)
     }

@@ -84,6 +84,10 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
             val on = !SipCallController.isSpeakerOn()
             SipCallController.setSpeaker(on)
             setToggle(findViewById(R.id.ctrl_speaker), on)
+            if (on) {
+                bluetooth = false
+                setToggle(findViewById(R.id.ctrl_bluetooth), false)
+            }
         }
         findViewById<ImageButton>(R.id.ctrl_hold).setOnClickListener {
             held = !held
@@ -194,7 +198,9 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         super.onStart()
         SipCallController.addListener(this)
         bluetoothContainer.visibility = if (SipCallController.hasBluetooth()) View.VISIBLE else View.GONE
+        bluetooth = SipCallController.isBluetoothOn()
         setToggle(findViewById(R.id.ctrl_speaker), SipCallController.isSpeakerOn())
+        setToggle(findViewById(R.id.ctrl_bluetooth), bluetooth)
     }
 
     override fun onStop() {

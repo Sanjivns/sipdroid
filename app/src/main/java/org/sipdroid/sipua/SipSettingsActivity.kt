@@ -55,15 +55,11 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener {
 
     private fun render() {
         val account = SipCallController.loadAccount(this)
-        val status = when {
+        // Never show raw credentials on a top-level screen.
+        accountStatus.text = when {
             SipCallController.isRegistered() -> "Connected"
-            account != null && SipCallController.isConfigured() -> "Configured"
+            account != null -> "Configured"
             else -> "Not configured"
-        }
-        accountStatus.text = if (account != null) {
-            "$status · ${account.username}@${account.server}"
-        } else {
-            status
         }
         transportValue.text = (account?.transport ?: "udp").uppercase()
     }

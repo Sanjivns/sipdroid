@@ -37,6 +37,7 @@ object SipCallController : SipCallbacks {
     private const val KEY_SERVER = "server"
     private const val KEY_PORT = "port"
     private const val KEY_TRANSPORT = "transport"
+    private const val KEY_PROTOCOL = "protocol"
 
     private val listeners = CopyOnWriteArrayList<Listener>()
     private val executor = Executors.newSingleThreadExecutor { Thread(it, "sip-config") }
@@ -163,6 +164,8 @@ object SipCallController : SipCallbacks {
         audio?.setBluetooth(on)
     }
 
+    fun isBluetoothOn(): Boolean = audio?.isBluetoothOn() ?: false
+
     fun hasBluetooth(): Boolean = audio?.hasBluetoothHeadset() ?: false
 
     fun onNetworkChanged() {
@@ -220,6 +223,7 @@ object SipCallController : SipCallbacks {
         displayName = name
         lastDetail = detail
         if (state == STATE_IDLE) {
+            speakerOn = false
             audio?.release()
         }
         for (listener in listeners) {
@@ -283,15 +287,56 @@ object SipCallController : SipCallbacks {
 
     private fun loadConfig(context: Context): SavedAccount? {
         val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val username = preferences.getString(KEY_USER, null) ?: return null
-        val server = preferences.getString(KEY_SERVER, null) ?: return null
-        return SavedAccount(
-            username = username,
-            password = preferences.getString(KEY_PASSWORD, "").orEmpty(),
-            server = server,
-            port = preferences.getInt(KEY_PORT, 5060),
-            transport = preferences.getString(KEY_TRANSPORT, "udp").orEmpty(),
+        val username = preferences.getString(KEY_USER, null)
+        val server = preferences.getString(KEY_SERVER, null)
+        if (!username.isNullOrBlank() && !server.isNullOrBlank()) {
+            return SavedAccount(
+                username = username,
+                password = preferences.getString(KEY_PASSWORD, "").orEmpty(),
+                server = server,
+                port = preferences.getInt(KEY_PORT, 5060),
+                transport = preferences.getString(KEY_TRANSPORT, "udp").orEmpty(),
+            )
+        }
+        return migrateLegacyAccount(context)
+    }
+
+    /**
+     * One-time import of the legacy Sipdroid account, which lived in the
+     * default shared preferences (`<package>_preferences`) under the keys
+     * `username`, `password`, `server`, `port` (String) and `protocol`.
+     */
+    private fun migrateLegacyAccount(context: Context): SavedAccount? {
+        val legacy = context.getSharedPreferences(
+            "${context.packageName}_preferences",
+            Context.MODE_PRIVATE,
         )
+        val username = legacy.getString(KEY_USER, null)?.takeIf { it.isNotBlank() } ?: return null
+        val server = legacy.getString(KEY_SERVER, null)?.takeIf { it.isNotBlank() } ?: return null
+        val port = legacy.getString(KEY_PORT, null)?.toIntOrNull()?.takeIf { it in 1..65535 } ?: 5060
+        val transport = legacy.getString(KEY_PROTOCOL, null)
+            ?.lowercase()
+            // The Rust core speaks UDP/TCP only; legacy TLS accounts fall back
+            // to TCP on the same port.
+            ?.let { if (it == "tls") "tcp" else it }
+            ?.takeIf { it == "tcp" || it == "udp" }
+            ?: "udp"
+        val account = SavedAccount(
+            username = username,
+            password = legacy.getString(KEY_PASSWORD, "").orEmpty(),
+            server = server,
+            port = port,
+            transport = transport,
+        )
+        saveConfig(
+            context,
+            account.username,
+            account.password,
+            account.server,
+            account.port,
+            account.transport,
+        )
+        return account
     }
 
     data class SavedAccount(

@@ -96,6 +96,8 @@ class SipAudioEngine(context: Context) {
             stopThreads()
             releaseRecord()
             releaseTrack()
+            speakerOn = false
+            bluetoothOn = false
             try {
                 restoreNormalMode()
             } catch (error: Exception) {
@@ -344,7 +346,14 @@ class SipAudioEngine(context: Context) {
         } else {
             @Suppress("DEPRECATION")
             audioManager.isSpeakerphoneOn = speakerOn
-            if (!bluetoothOn) {
+            if (bluetoothOn) {
+                @Suppress("DEPRECATION")
+                try {
+                    audioManager.startBluetoothSco()
+                    audioManager.isBluetoothScoOn = true
+                } catch (_: Exception) {
+                }
+            } else {
                 @Suppress("DEPRECATION")
                 try {
                     audioManager.stopBluetoothSco()

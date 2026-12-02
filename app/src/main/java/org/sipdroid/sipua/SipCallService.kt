@@ -24,7 +24,8 @@ class SipCallService : Service() {
 
     companion object {
         const val CHANNEL_STATUS = "sip_status"
-        const val CHANNEL_CALL = "sip_calls"
+        const val CHANNEL_INCOMING = "sip_incoming_call"
+        const val CHANNEL_ONGOING = "sip_ongoing_call"
 
         private const val ACTION_STATUS = "org.sipdroid.sipua.action.STATUS"
         private const val ACTION_CALL = "org.sipdroid.sipua.action.CALL"
@@ -107,19 +108,31 @@ class SipCallService : Service() {
             enableVibration(false)
             setSound(null, null)
         }
-        val calls = NotificationChannel(
-            CHANNEL_CALL,
-            "Calls",
+        val incoming = NotificationChannel(
+            CHANNEL_INCOMING,
+            "Incoming calls",
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "Incoming and ongoing calls"
+            description = "Alerts for incoming calls"
             setShowBadge(true)
             enableVibration(true)
             setSound(defaultRingtoneUri(), ringtoneAttributes())
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
+        val ongoing = NotificationChannel(
+            CHANNEL_ONGOING,
+            "Ongoing calls",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "Silent ongoing call notification"
+            setShowBadge(false)
+            enableVibration(false)
+            setSound(null, null)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
         manager.createNotificationChannel(status)
-        manager.createNotificationChannel(calls)
+        manager.createNotificationChannel(incoming)
+        manager.createNotificationChannel(ongoing)
     }
 
     private fun statusNotification(): Notification {
@@ -130,24 +143,24 @@ class SipCallService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
-            .setContentIntent(openApp())
+            .setContentIntent(openHome())
         return builder.build()
     }
 
     private fun callNotification(caller: String, incoming: Boolean): Notification {
-        val builder = builder(CHANNEL_CALL)
+        val builder = builder(if (incoming) CHANNEL_INCOMING else CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.stat_sys_phone_call)
             .setContentTitle(if (incoming) "Incoming call" else "Call in progress")
-            .setContentText(caller.ifEmpty { "Sipdroid" })
+            .setContentText(caller.ifEmpty { getString(R.string.app_name) })
             .setOngoing(true)
             .setOnlyAlertOnce(!incoming)
             .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setContentIntent(openApp())
+            .setContentIntent(openInCall())
         if (incoming) {
             @Suppress("DEPRECATION")
             builder.setPriority(Notification.PRIORITY_HIGH)
-            builder.setFullScreenIntent(openApp(), true)
+            builder.setFullScreenIntent(openInCall(), true)
             @Suppress("DEPRECATION")
             builder.addAction(0, "Answer", serviceIntent(ACTION_ANSWER))
             @Suppress("DEPRECATION")
@@ -167,11 +180,17 @@ class SipCallService : Service() {
             Notification.Builder(this)
         }
 
-    private fun openApp(): PendingIntent {
+    private fun openHome(): PendingIntent {
+        val intent = Intent(this, SipHomeActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return PendingIntent.getActivity(this, 0, intent, pendingFlags())
+    }
+
+    private fun openInCall(): PendingIntent {
         val intent = Intent(this, SipInCallActivity::class.java)
             .setAction("org.sipdroid.sipua.action.INCOMING_CALL")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return PendingIntent.getActivity(this, 0, intent, pendingFlags())
+        return PendingIntent.getActivity(this, 1, intent, pendingFlags())
     }
 
     private fun serviceIntent(action: String): PendingIntent {
