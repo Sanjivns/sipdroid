@@ -205,7 +205,8 @@ impl Sdp {
                 None => Codec::from_payload_type(payload_type),
             }?;
             // Only static payload types are emitted by this engine.
-            (codec.payload_type() == payload_type && preference.allows(codec)).then_some(codec)
+            let allowed = codec.payload_type() == payload_type && preference.allows(codec);
+            allowed.then_some(codec)
         })?;
         let dtmf_payload_type = media.formats.iter().find_map(|format| {
             let payload_type = format.parse::<u8>().ok()?;
@@ -224,7 +225,8 @@ impl Sdp {
 
 /// Builds an offer advertising PCMA, PCMU and RFC 2833 telephone-event.
 pub fn build_offer(local: RtpEndpoint, session_id: u64, direction: Direction) -> String {
-    build_offer_with_codecs(local, session_id, direction, &[Codec::Pcma, Codec::Pcmu])
+    let codecs = CodecPreference::Auto.offered();
+    build_offer_with_codecs(local, session_id, direction, codecs)
 }
 
 /// Builds an offer advertising the requested codecs and RFC 2833 telephone-event.
@@ -491,18 +493,16 @@ a=sendrecv\r\n";
             ip: Ipv4Addr::new(10, 0, 0, 2).into(),
             port: 5000,
         };
-        let offer = build_offer_with_codecs(
-            local,
-            9,
-            Direction::SendRecv,
-            CodecPreference::PcmuOnly.offered(),
-        );
+        let codecs = CodecPreference::PcmuOnly.offered();
+        let offer = build_offer_with_codecs(local, 9, Direction::SendRecv, codecs);
         let parsed = Sdp::parse(&offer).unwrap();
         assert_eq!(parsed.audio().unwrap().formats, vec!["0", "101"]);
 
         let both = Sdp::parse(OFFER).unwrap();
-        let picked = both.negotiate_with(None, CodecPreference::PcmuOnly).unwrap();
+        let pcmu = CodecPreference::PcmuOnly;
+        let pcma = CodecPreference::PcmaOnly;
+        let picked = both.negotiate_with(None, pcmu).unwrap();
         assert_eq!(picked.codec, Codec::Pcmu);
-        assert!(both.negotiate_with(None, CodecPreference::PcmaOnly).is_some());
+        assert!(both.negotiate_with(None, pcma).is_some());
     }
 }

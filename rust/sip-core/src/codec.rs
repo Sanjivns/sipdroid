@@ -158,13 +158,17 @@ mod tests {
 
     #[test]
     fn codec_preference_filters_and_orders() {
-        assert_eq!(CodecPreference::parse("pcma_only"), CodecPreference::PcmaOnly);
-        assert_eq!(CodecPreference::parse("pcmu"), CodecPreference::PcmuOnly);
-        assert_eq!(CodecPreference::parse("pcmu_first"), CodecPreference::PcmuFirst);
-        assert_eq!(CodecPreference::parse("unknown"), CodecPreference::Auto);
-        assert_eq!(CodecPreference::Auto.offered(), &[Codec::Pcma, Codec::Pcmu]);
-        assert_eq!(CodecPreference::PcmuFirst.offered(), &[Codec::Pcmu, Codec::Pcma]);
-        assert!(CodecPreference::PcmaOnly.allows(Codec::Pcma));
-        assert!(!CodecPreference::PcmaOnly.allows(Codec::Pcmu));
+        let pcma = CodecPreference::PcmaOnly;
+        let pcmu = CodecPreference::PcmuOnly;
+        let pcmu_first = CodecPreference::PcmuFirst;
+        let auto = CodecPreference::Auto;
+        assert_eq!(CodecPreference::parse("pcma_only"), pcma);
+        assert_eq!(CodecPreference::parse("pcmu"), pcmu);
+        assert_eq!(CodecPreference::parse("pcmu_first"), pcmu_first);
+        assert_eq!(CodecPreference::parse("unknown"), auto);
+        assert_eq!(auto.offered(), &[Codec::Pcma, Codec::Pcmu]);
+        assert_eq!(pcmu_first.offered(), &[Codec::Pcmu, Codec::Pcma]);
+        assert!(pcma.allows(Codec::Pcma));
+        assert!(!pcma.allows(Codec::Pcmu));
     }
 }
