@@ -32,6 +32,12 @@ object SipNetworkMonitor {
     @Volatile
     private var activeNetwork: Network? = null
 
+    // Distinguishes "the callback fired its first onAvailable" from "the
+    // network went away and came back", so a reconnect still triggers a
+    // rebind while the very first callback after start() does not.
+    @Volatile
+    private var seenInitial = false
+
     @Volatile
     private var pending = false
 
@@ -42,12 +48,12 @@ object SipNetworkMonitor {
                 as? ConnectivityManager ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                val current = activeNetwork
-                if (current == null) {
+                if (!seenInitial) {
+                    seenInitial = true
                     activeNetwork = network
                     return
                 }
-                if (current != network) {
+                if (activeNetwork != network) {
                     activeNetwork = network
                     schedule()
                 }
@@ -79,6 +85,7 @@ object SipNetworkMonitor {
 
     fun stop() {
         activeNetwork = null
+        seenInitial = false
         handler.removeCallbacks(debounce)
         pending = false
         val callback = this.callback ?: return

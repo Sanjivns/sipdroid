@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - 'feature/**'
+  pull_request:
+    branches:
+      - master
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+          components: clippy,rustfmt
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/sip-core/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('rust/sip-core/Cargo.lock') }}
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 3.5.4 --locked
+
+      - name: Test and lint Rust core
+        working-directory: rust/sip-core
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      - name: Install SDK packages and NDK
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          SDKMGR=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager | head -1)
+          echo "Using $SDKMGR"
+          yes | "$SDKMGR" --licenses >/dev/null || true
+          "$SDKMGR" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973"
+
+      - name: Build Rust native libraries
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/ndk/27.0.12077973"
+          bash rust/build-android.sh
+
+      - name: Lint Android Rust target
+        working-directory: rust/sip-core
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/ndk/27.0.12077973"
+          cargo ndk -t arm64-v8a clippy -- -D warnings
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace --no-daemon
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sipdroid-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
