@@ -51,6 +51,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     private lateinit var statusPill: LinearLayout
     private lateinit var statusDot: ImageView
     private lateinit var statusText: TextView
+    private lateinit var balancePill: TextView
     private lateinit var recentsPanel: View
     private lateinit var keypadPanel: View
     private lateinit var statsPanel: View
@@ -135,6 +136,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         statusPill = findViewById(R.id.status_pill)
         statusDot = findViewById(R.id.status_dot)
         statusText = findViewById(R.id.status_text)
+        balancePill = findViewById(R.id.balance_pill)
         recentsPanel = findViewById(R.id.recents_panel)
         keypadPanel = findViewById(R.id.keypad_panel)
         statsPanel = findViewById(R.id.stats_panel)
@@ -174,6 +176,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     }
 
     private fun wireTopBar() {
+        balancePill.setOnClickListener { refreshBalance(showFeedback = true) }
         findViewById<ImageButton>(R.id.settings_button).setOnClickListener {
             startActivity(Intent(this, SipSettingsActivity::class.java))
         }
@@ -732,6 +735,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
 
     override fun onResume() {
         super.onResume()
+        refreshBalance()
         refreshRecents()
         if (selectedTab == TAB_STATS) {
             refreshStats()
@@ -762,6 +766,9 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
 
     override fun onRegistrationState(registered: Boolean, reason: String) {
         updateStatus(registered, reason)
+        if (registered) {
+            refreshBalance()
+        }
     }
 
     override fun onCallState(state: Int, remoteUri: String, displayName: String, detail: String) {
@@ -769,8 +776,51 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
             runOnUiThread {
                 startActivity(Intent(this, SipInCallActivity::class.java))
             }
+        } else if (state == SipCallController.STATE_IDLE && lastCallState != SipCallController.STATE_IDLE) {
+            refreshBalance()
         }
         lastCallState = state
+    }
+
+    private fun refreshBalance(showFeedback: Boolean = false) {
+        val account = SipCallController.loadAccount(this)
+        if (!AmarIpBalanceClient.isSupportedAccount(account)) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    balancePill.visibility = View.GONE
+                }
+            }
+            return
+        }
+        val activeAccount = account ?: return
+        val cached = AmarIpBalanceClient.loadCached(this, activeAccount.username)
+        if (cached != null) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    balancePill.text = AmarIpBalanceClient.formatBalance(cached)
+                    balancePill.visibility = View.VISIBLE
+                }
+            }
+        }
+        statsExecutor.execute {
+            val fresh = AmarIpBalanceClient.fetchBalance(this, activeAccount)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (fresh != null) {
+                    balancePill.text = AmarIpBalanceClient.formatBalance(fresh)
+                    balancePill.visibility = View.VISIBLE
+                    if (showFeedback) {
+                        Toast.makeText(
+                            this,
+                            "Balance: ${AmarIpBalanceClient.formatBalance(fresh)}",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                } else if (showFeedback) {
+                    Toast.makeText(this, "Could not refresh balance", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     override fun onMediaActive(active: Boolean, sampleRate: Int) {
