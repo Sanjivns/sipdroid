@@ -107,20 +107,19 @@ impl Shared {
         let bad_pt = self.rx_bad_pt.load(Ordering::Relaxed);
         let bad_src = self.rx_bad_src.load(Ordering::Relaxed);
         let bytes = self.rx_last_bytes.load(Ordering::Relaxed);
-        let (q, target, miss, late, drop, trim, resync) = {
+        let (p1, p2, resync) = {
             let jitter = lock(&self.jitter);
-            (
-                jitter.queued_packets(),
-                jitter.target_packets(),
-                jitter.missing_count(),
-                jitter.late_count(),
-                jitter.dropped_count(),
-                jitter.trimmed_count(),
-                jitter.resync_count(),
-            )
+            let q = jitter.queued_packets();
+            let tgt = jitter.target_packets();
+            let miss = jitter.missing_count();
+            let late = jitter.late_count();
+            let dropped = jitter.dropped_count();
+            let trim = jitter.trimmed_count();
+            let resync = jitter.resync_count();
+            let p1 = format!("rtp {reason}: pt={pt} bytes={bytes} rx={rx} tx={tx}");
+            let p2 = format!("q={q} tgt={tgt} miss={miss} late={late} drop={dropped} trim={trim}");
+            (p1, p2, resync)
         };
-        let p1 = format!("rtp {reason}: pt={pt} bytes={bytes} rx={rx} tx={tx}");
-        let p2 = format!("q={q} target={target} miss={miss} late={late} drop={drop} trim={trim}");
         log::info!("{p1} bad_pt={bad_pt} bad_src={bad_src} {p2} resync={resync}");
     }
 
@@ -840,7 +839,8 @@ fn spawn_rtp(runtime: &Runtime, socket: Arc<UdpSocket>, shared: Arc<Shared>) {
                         continue;
                     }
                     shared.latch_source(source);
-                    shared.rx_last_bytes.store(packet.payload.len(), Ordering::Relaxed);
+                    let payload_len = packet.payload.len();
+                    shared.rx_last_bytes.store(payload_len, Ordering::Relaxed);
                     let mut samples = [0i16; FRAME_SAMPLES];
                     let decoded = media.codec.decode(&packet.payload, &mut samples);
                     if decoded == 0 {
@@ -849,7 +849,9 @@ fn spawn_rtp(runtime: &Runtime, socket: Arc<UdpSocket>, shared: Arc<Shared>) {
                     if decoded < FRAME_SAMPLES {
                         samples[decoded..].fill(0);
                     }
-                    lock(&shared.jitter).push_packet(packet.ssrc, packet.sequence, samples);
+                    let mut jitter = lock(&shared.jitter);
+                    jitter.push_packet(packet.ssrc, packet.sequence, samples);
+                    drop(jitter);
                     let rx = shared.rx_packets.fetch_add(1, Ordering::Relaxed) + 1;
                     if rx == 1 || (rx - 1) / 250 < rx / 250 {
                         shared.log_stats("live", packet.payload_type);

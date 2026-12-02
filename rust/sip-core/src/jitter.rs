@@ -168,19 +168,20 @@ impl JitterBuffer {
             self.started = true;
         }
 
-        let can_play = if let Some(&(first_seq, _)) = self.queue.front() {
-            let ahead =
-                self.consecutive_missing > 0 && (first_seq.wrapping_sub(expected) as i16) > 0;
-            first_seq == expected || ahead
-        } else {
-            false
+        let can_play = match self.queue.front() {
+            Some(&(first_seq, _)) => {
+                let diff = first_seq.wrapping_sub(expected) as i16;
+                let ahead = self.consecutive_missing > 0 && diff > 0;
+                first_seq == expected || ahead
+            }
+            None => false,
         };
 
         if can_play {
             let (mut seq, mut samples) = self.queue.pop_front().expect("front exists");
             if self.queue.len() > self.target + 2 {
-                let next_expected = seq.wrapping_add(1);
-                let contiguous = self.queue.front().map(|(s, _)| *s == next_expected) == Some(true);
+                let next = seq.wrapping_add(1);
+                let contiguous = matches!(self.queue.front(), Some((s, _)) if *s == next);
                 if is_quiet(&samples) && contiguous {
                     let popped = self.queue.pop_front().expect("front exists");
                     seq = popped.0;
@@ -204,7 +205,7 @@ impl JitterBuffer {
             }
             if self.needs_fade_in {
                 let denom = CROSSFADE_SAMPLES as i32;
-                for (i, sample) in samples.iter_mut().take(CROSSFADE_SAMPLES).enumerate() {
+                for (i, sample) in samples[..CROSSFADE_SAMPLES].iter_mut().enumerate() {
                     *sample = ((i32::from(*sample) * i as i32) / denom) as i16;
                 }
                 self.needs_fade_in = false;
@@ -331,12 +332,17 @@ impl JitterBuffer {
 }
 
 fn is_quiet(samples: &[i16; FRAME_SAMPLES]) -> bool {
-    samples.iter().all(|&sample| sample.saturating_abs() <= QUIET_PEAK_THRESHOLD)
+    for &sample in samples {
+        if sample.saturating_abs() > QUIET_PEAK_THRESHOLD {
+            return false;
+        }
+    }
+    true
 }
 
 fn crossfade_start(prev: &[i16; FRAME_SAMPLES], next: &mut [i16; FRAME_SAMPLES]) {
     let tail_start = FRAME_SAMPLES - CROSSFADE_SAMPLES;
-    for (i, sample) in next.iter_mut().take(CROSSFADE_SAMPLES).enumerate() {
+    for (i, sample) in next[..CROSSFADE_SAMPLES].iter_mut().enumerate() {
         let a = i32::from(prev[tail_start + i]);
         let b = i32::from(*sample);
         let w = (i + 1) as i32;
