@@ -15,6 +15,8 @@ import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.os.Process
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -291,7 +293,7 @@ class SipAudioEngine(context: Context) {
     }
 
     private fun createRecord() {
-        val buffer = bufferSize(AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_IN, ENCODING))
+        val buffer = recordBufferSize(AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_IN, ENCODING))
         val created = try {
             @SuppressLint("MissingPermission")
             AudioRecord(
@@ -360,6 +362,9 @@ class SipAudioEngine(context: Context) {
     private fun bufferSize(minimum: Int): Int =
         max(if (minimum > 0) minimum else 0, FRAME_SAMPLES * 2 * 4)
 
+    private fun recordBufferSize(minimum: Int): Int =
+        max(if (minimum > 0) minimum else 0, FRAME_SAMPLES * 2 * 8)
+
     private fun attachEffects(sessionId: Int) {
         if (sessionId == 0 || !audioEffectsEnabled) return
         try {
@@ -402,6 +407,7 @@ class SipAudioEngine(context: Context) {
     private fun startThreads() {
         val input = record ?: return
         val output = track ?: return
+        val playbackReady = CountDownLatch(1)
         trackThread = object : Thread("sip-rx") {
             override fun run() {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
@@ -415,7 +421,10 @@ class SipAudioEngine(context: Context) {
                 } catch (error: Exception) {
                     log("AudioTrack play failed: ${error.message}")
                     return
+                } finally {
+                    playbackReady.countDown()
                 }
+                var lastUnderruns = output.underrunCount
                 while (running) {
                     val count = SipNative.readRxPcm(frame, FRAME_SAMPLES)
                     try {
@@ -432,6 +441,11 @@ class SipAudioEngine(context: Context) {
                             if (recorder.isRecording()) {
                                 recorder.feedRx(silence, FRAME_SAMPLES)
                             }
+                        }
+                        val nowUnderruns = output.underrunCount
+                        if (nowUnderruns > lastUnderruns) {
+                            log("AudioTrack underruns: $lastUnderruns -> $nowUnderruns")
+                            lastUnderruns = nowUnderruns
                         }
                     } catch (error: Exception) {
                         break
@@ -451,6 +465,10 @@ class SipAudioEngine(context: Context) {
                 val frame = ShortArray(FRAME_SAMPLES)
                 val silenceTx = ShortArray(FRAME_SAMPLES)
                 try {
+                    playbackReady.await(200, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                }
+                try {
                     input.startRecording()
                 } catch (error: Exception) {
                     log("AudioRecord start failed: ${error.message}")
@@ -463,7 +481,7 @@ class SipAudioEngine(context: Context) {
                         -1
                     }
                     if (read > 0) {
-                        if (!muted && speakerOn && audioEffectsEnabled) {
+                        if (!muted && speakerOn && audioEffectsEnabled && echoCanceler?.enabled != true) {
                             val txRms = frameRms(frame, read)
                             val rxEnv = rxRecentEnv
                             val targetGain = if (rxEnv > 500f && txRms < rxEnv * 0.28f && txRms < 1800f) {

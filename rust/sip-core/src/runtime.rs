@@ -7,7 +7,7 @@
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -69,6 +69,11 @@ struct Shared {
     tx: PcmRing,
     tx_notify: Notify,
     muted: AtomicBool,
+    rx_packets: AtomicU64,
+    tx_packets: AtomicU64,
+    rx_bad_pt: AtomicU64,
+    rx_bad_src: AtomicU64,
+    rx_last_bytes: AtomicUsize,
 }
 
 impl Shared {
@@ -80,7 +85,39 @@ impl Shared {
             tx: PcmRing::new(RING_SAMPLES),
             tx_notify: Notify::new(),
             muted: AtomicBool::new(false),
+            rx_packets: AtomicU64::new(0),
+            tx_packets: AtomicU64::new(0),
+            rx_bad_pt: AtomicU64::new(0),
+            rx_bad_src: AtomicU64::new(0),
+            rx_last_bytes: AtomicUsize::new(0),
         }
+    }
+
+    fn reset_stats(&self) {
+        self.rx_packets.store(0, Ordering::Relaxed);
+        self.tx_packets.store(0, Ordering::Relaxed);
+        self.rx_bad_pt.store(0, Ordering::Relaxed);
+        self.rx_bad_src.store(0, Ordering::Relaxed);
+        self.rx_last_bytes.store(0, Ordering::Relaxed);
+    }
+
+    fn log_stats(&self, reason: &str, pt: u8) {
+        let rx = self.rx_packets.load(Ordering::Relaxed);
+        let tx = self.tx_packets.load(Ordering::Relaxed);
+        let bad_pt = self.rx_bad_pt.load(Ordering::Relaxed);
+        let bad_src = self.rx_bad_src.load(Ordering::Relaxed);
+        let last_bytes = self.rx_last_bytes.load(Ordering::Relaxed);
+        let jitter = lock(&self.jitter);
+        log::info!(
+            "rtp {reason}: pt={pt} bytes={last_bytes} rx={rx} tx={tx} bad_pt={bad_pt} bad_src={bad_src} q={} target={} miss={} late={} drop={} trim={} resync={}",
+            jitter.queued_packets(),
+            jitter.target_packets(),
+            jitter.missing_count(),
+            jitter.late_count(),
+            jitter.dropped_count(),
+            jitter.trimmed_count(),
+            jitter.resync_count(),
+        );
     }
 
     fn media(&self) -> Option<ActiveMedia> {
@@ -106,15 +143,22 @@ impl Shared {
         drop(slot);
         if reset {
             lock(&self.jitter).reset();
+            self.reset_stats();
         }
     }
 
     fn clear_media(&self) {
-        let had_media = lock(&self.media).take().is_some();
+        let prev = lock(&self.media).take();
         lock(&self.dtmf).clear();
         self.tx.discard();
-        if had_media {
+        if let Some(media) = prev {
+            if self.rx_packets.load(Ordering::Relaxed) > 0
+                || self.tx_packets.load(Ordering::Relaxed) > 0
+            {
+                self.log_stats("end", media.codec.payload_type());
+            }
             lock(&self.jitter).reset();
+            self.reset_stats();
         }
     }
 
@@ -754,6 +798,8 @@ fn spawn_media(runtime: &Runtime, shared: Arc<Shared>, socket: Arc<UdpSocket>) {
                 let bytes = packet.to_bytes();
                 if let Err(error) = socket.send_to(&bytes, destination).await {
                     log::debug!("RTP send to {destination}: {error}");
+                } else {
+                    rtp_shared.tx_packets.fetch_add(1, Ordering::Relaxed);
                 }
                 sequence = sequence.wrapping_add(1);
                 timestamp = timestamp.wrapping_add(FRAME_SAMPLES as u32);
@@ -782,12 +828,17 @@ fn spawn_rtp(runtime: &Runtime, socket: Arc<UdpSocket>, shared: Arc<Shared>) {
                         continue;
                     }
                     if packet.payload_type != media.codec.payload_type() {
+                        shared.rx_bad_pt.fetch_add(1, Ordering::Relaxed);
                         continue;
                     }
                     if !shared.accepts_source(source) {
+                        shared.rx_bad_src.fetch_add(1, Ordering::Relaxed);
                         continue;
                     }
                     shared.latch_source(source);
+                    shared
+                        .rx_last_bytes
+                        .store(packet.payload.len(), Ordering::Relaxed);
                     let mut samples = [0i16; FRAME_SAMPLES];
                     let decoded = media.codec.decode(&packet.payload, &mut samples);
                     if decoded == 0 {
@@ -796,7 +847,11 @@ fn spawn_rtp(runtime: &Runtime, socket: Arc<UdpSocket>, shared: Arc<Shared>) {
                     if decoded < FRAME_SAMPLES {
                         samples[decoded..].fill(0);
                     }
-                    lock(&shared.jitter).push(packet.sequence, samples);
+                    lock(&shared.jitter).push_packet(packet.ssrc, packet.sequence, samples);
+                    let rx = shared.rx_packets.fetch_add(1, Ordering::Relaxed) + 1;
+                    if rx == 1 || rx % 250 == 0 {
+                        shared.log_stats("live", packet.payload_type);
+                    }
                 }
                 Err(error) => log::debug!("RTP receive: {error}"),
             }

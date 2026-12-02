@@ -10,11 +10,14 @@ use crate::codec::FRAME_SAMPLES;
 
 pub const MIN_TARGET_PACKETS: usize = 2; // 40 ms
 pub const DEFAULT_TARGET_PACKETS: usize = 3; // 60 ms
-pub const MAX_TARGET_PACKETS: usize = 10; // 200 ms
-pub const MAX_QUEUE_PACKETS: usize = 12; // 240 ms hard cap
+pub const MAX_TARGET_PACKETS: usize = 6; // 120 ms
+pub const MAX_QUEUE_PACKETS: usize = 16; // 320 ms hard cap
 
 const MAX_START_PULLS: u32 = 8;
 const DEEP_PULLS_TO_SHRINK: u32 = 50;
+const EXCESS_PULLS_TO_TRIM: u32 = 20;
+const CROSSFADE_SAMPLES: usize = 16;
+const QUIET_PEAK_THRESHOLD: i16 = 450;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JitterStatus {
@@ -42,17 +45,22 @@ impl JitterFrame {
 pub struct JitterBuffer {
     queue: VecDeque<(u16, [i16; FRAME_SAMPLES])>,
     next_sequence: Option<u16>,
+    last_ssrc: Option<u32>,
     last_frame: [i16; FRAME_SAMPLES],
     consecutive_missing: u32,
     consecutive_late: u32,
     started: bool,
     start_pulls: u32,
     deep_pulls: u32,
+    excess_pulls: u32,
+    needs_fade_in: bool,
     target: usize,
     late: u64,
     duplicates: u64,
     missing: u64,
     dropped: u64,
+    resyncs: u64,
+    trimmed: u64,
 }
 
 impl Default for JitterBuffer {
@@ -66,18 +74,36 @@ impl JitterBuffer {
         Self {
             queue: VecDeque::with_capacity(MAX_QUEUE_PACKETS),
             next_sequence: None,
+            last_ssrc: None,
             last_frame: [0; FRAME_SAMPLES],
             consecutive_missing: 0,
             consecutive_late: 0,
             started: false,
             start_pulls: 0,
             deep_pulls: 0,
+            excess_pulls: 0,
+            needs_fade_in: false,
             target: DEFAULT_TARGET_PACKETS,
             late: 0,
             duplicates: 0,
             missing: 0,
             dropped: 0,
+            resyncs: 0,
+            trimmed: 0,
         }
+    }
+
+    pub fn push_packet(&mut self, ssrc: u32, sequence: u16, samples: [i16; FRAME_SAMPLES]) {
+        match self.last_ssrc {
+            Some(prev) if prev != ssrc => {
+                self.last_ssrc = Some(ssrc);
+                self.resync_to(sequence, samples);
+                return;
+            }
+            None => self.last_ssrc = Some(ssrc),
+            Some(_) => {}
+        }
+        self.push(sequence, samples);
     }
 
     pub fn push(&mut self, sequence: u16, samples: [i16; FRAME_SAMPLES]) {
@@ -142,16 +168,54 @@ impl JitterBuffer {
             self.started = true;
         }
 
-        if self
+        let can_play = self
             .queue
             .front()
-            .map(|(sequence, _)| *sequence == expected)
-            .unwrap_or(false)
-        {
-            let (_, samples) = self.queue.pop_front().expect("front exists");
+            .map(|(sequence, _)| {
+                *sequence == expected
+                    || (self.consecutive_missing > 0
+                        && (sequence.wrapping_sub(expected) as i16) > 0)
+            })
+            .unwrap_or(false);
+
+        if can_play {
+            let (mut seq, mut samples) = self.queue.pop_front().expect("front exists");
+            if self.queue.len() > self.target + 2 {
+                let contiguous = self
+                    .queue
+                    .front()
+                    .map(|(s, _)| *s == seq.wrapping_add(1))
+                    .unwrap_or(false);
+                if is_quiet(&samples) && contiguous {
+                    let (next_seq, next_samples) = self.queue.pop_front().unwrap();
+                    seq = next_seq;
+                    samples = next_samples;
+                    self.trimmed += 1;
+                    self.excess_pulls = 0;
+                } else if self.queue.len() > self.target + 3 {
+                    self.excess_pulls += 1;
+                    if self.excess_pulls >= EXCESS_PULLS_TO_TRIM && contiguous {
+                        let (next_seq, mut next_samples) = self.queue.pop_front().unwrap();
+                        crossfade_start(&self.last_frame, &mut next_samples);
+                        seq = next_seq;
+                        samples = next_samples;
+                        self.trimmed += 1;
+                        self.excess_pulls = 0;
+                    }
+                }
+            } else {
+                self.excess_pulls = 0;
+            }
+            if self.needs_fade_in {
+                let denom = CROSSFADE_SAMPLES as i32;
+                for (i, sample) in samples.iter_mut().take(CROSSFADE_SAMPLES).enumerate() {
+                    *sample = ((i32::from(*sample) * i as i32) / denom) as i16;
+                }
+                self.needs_fade_in = false;
+            }
             self.last_frame = samples;
             self.consecutive_missing = 0;
-            self.next_sequence = Some(expected.wrapping_add(1));
+            self.next_sequence = Some(seq.wrapping_add(1));
             self.track_depth();
             return JitterFrame {
                 samples,
@@ -159,28 +223,40 @@ impl JitterBuffer {
             };
         }
 
-        // A gap. Fade short packet loss smoothly; reset cleanly on long DTX gaps.
+        // A gap or empty queue. Hold expected sequence when empty so delayed packets
+        // are not dropped as late, and smoothly ramp to silence on the first missing frame.
         self.missing += 1;
         self.consecutive_missing += 1;
-        self.target = (self.target + 1).min(MAX_TARGET_PACKETS);
-        if self.consecutive_missing <= 3 {
+        self.excess_pulls = 0;
+        if self.consecutive_missing == 1 {
+            self.target = (self.target + 1).min(MAX_TARGET_PACKETS);
+        }
+        if !self.queue.is_empty() {
             self.next_sequence = Some(expected.wrapping_add(1));
-            for sample in &mut self.last_frame {
-                *sample = ((i32::from(*sample) * 3) / 4) as i16;
+        } else if self.consecutive_missing >= 5 {
+            self.next_sequence = None;
+            self.started = false;
+            self.start_pulls = 0;
+        } else {
+            self.next_sequence = Some(expected);
+        }
+
+        if self.consecutive_missing == 1 {
+            let mut faded = [0i16; FRAME_SAMPLES];
+            for (i, slot) in faded.iter_mut().enumerate() {
+                let gain = (FRAME_SAMPLES - 1 - i) as i32;
+                *slot = ((i32::from(self.last_frame[FRAME_SAMPLES - 1 - i]) * gain)
+                    / FRAME_SAMPLES as i32) as i16;
             }
+            self.last_frame = [0; FRAME_SAMPLES];
+            self.needs_fade_in = true;
             JitterFrame {
-                samples: self.last_frame,
+                samples: faded,
                 status: JitterStatus::Missing,
             }
         } else {
             self.last_frame = [0; FRAME_SAMPLES];
-            if self.queue.is_empty() && self.consecutive_missing >= 5 {
-                self.next_sequence = None;
-                self.started = false;
-                self.start_pulls = 0;
-            } else {
-                self.next_sequence = Some(expected.wrapping_add(1));
-            }
+            self.needs_fade_in = true;
             JitterFrame::silent(JitterStatus::Missing)
         }
     }
@@ -192,6 +268,9 @@ impl JitterBuffer {
         self.start_pulls = 0;
         self.consecutive_late = 0;
         self.consecutive_missing = 0;
+        self.excess_pulls = 0;
+        self.needs_fade_in = true;
+        self.resyncs += 1;
         self.queue.push_back((sequence, samples));
         self.maybe_start();
     }
@@ -245,6 +324,31 @@ impl JitterBuffer {
     pub fn dropped_count(&self) -> u64 {
         self.dropped
     }
+
+    pub fn resync_count(&self) -> u64 {
+        self.resyncs
+    }
+
+    pub fn trimmed_count(&self) -> u64 {
+        self.trimmed
+    }
+}
+
+fn is_quiet(samples: &[i16; FRAME_SAMPLES]) -> bool {
+    samples
+        .iter()
+        .all(|&sample| sample.saturating_abs() <= QUIET_PEAK_THRESHOLD)
+}
+
+fn crossfade_start(prev: &[i16; FRAME_SAMPLES], next: &mut [i16; FRAME_SAMPLES]) {
+    let tail_start = FRAME_SAMPLES - CROSSFADE_SAMPLES;
+    for (i, sample) in next.iter_mut().take(CROSSFADE_SAMPLES).enumerate() {
+        let a = i32::from(prev[tail_start + i]);
+        let b = i32::from(*sample);
+        let w = (i + 1) as i32;
+        let denom = (CROSSFADE_SAMPLES + 1) as i32;
+        *sample = ((a * (denom - w) + b * w) / denom) as i16;
+    }
 }
 
 #[cfg(test)]
@@ -295,7 +399,7 @@ mod tests {
         assert!(missing.samples.iter().all(|sample| *sample == 0));
         assert_eq!(jitter.target_packets(), 4);
         assert_eq!(jitter.missing_count(), 1);
-        assert_eq!(jitter.pull().samples[0], 3);
+        assert_eq!(jitter.pull().samples[FRAME_SAMPLES - 1], 3);
     }
 
     #[test]
@@ -349,9 +453,10 @@ mod tests {
         assert_eq!(jitter.pull().samples[0], 1000);
         assert_eq!(jitter.pull().samples[0], 1000);
         assert_eq!(jitter.pull().samples[0], 1000);
-        assert_eq!(jitter.pull().samples[0], 750);
-        assert_eq!(jitter.pull().samples[0], 562);
-        assert_eq!(jitter.pull().samples[0], 421);
+        let plc = jitter.pull();
+        assert_eq!(plc.status, JitterStatus::Missing);
+        assert_eq!(plc.samples[0], 993);
+        assert_eq!(plc.samples[FRAME_SAMPLES - 1], 0);
         assert_eq!(jitter.pull().samples[0], 0);
     }
 
@@ -365,6 +470,53 @@ mod tests {
         jitter.push(500, frame(500));
         jitter.push(501, frame(501));
         jitter.push(502, frame(502));
-        assert_eq!(jitter.pull().samples[0], 500);
+        assert_eq!(jitter.pull().samples[FRAME_SAMPLES - 1], 500);
+    }
+
+    #[test]
+    fn empty_queue_does_not_drop_delayed_packet_as_late() {
+        let mut jitter = JitterBuffer::new();
+        jitter.push(1, frame(100));
+        jitter.push(2, frame(200));
+        jitter.push(3, frame(300));
+        assert_eq!(jitter.pull().samples[0], 100);
+        assert_eq!(jitter.pull().samples[0], 200);
+        assert_eq!(jitter.pull().samples[0], 300);
+        assert_eq!(jitter.pull().status, JitterStatus::Missing);
+        assert_eq!(jitter.pull().status, JitterStatus::Missing);
+        jitter.push(4, frame(400));
+        assert_eq!(jitter.late_count(), 0);
+        let played = jitter.pull();
+        assert_eq!(played.status, JitterStatus::Played);
+        assert_eq!(played.samples[FRAME_SAMPLES - 1], 400);
+    }
+
+    #[test]
+    fn backlog_trims_inaudibly_on_low_energy_frames() {
+        let mut jitter = JitterBuffer::new();
+        for seq in 1..=8 {
+            jitter.push(seq, frame(100));
+        }
+        let pulled = jitter.pull();
+        assert_eq!(pulled.status, JitterStatus::Played);
+        assert_eq!(jitter.trimmed_count(), 1);
+        assert_eq!(jitter.queued_packets(), 6);
+    }
+
+    #[test]
+    fn resyncs_immediately_on_ssrc_change() {
+        let mut jitter = JitterBuffer::new();
+        jitter.push_packet(100, 1, frame(10));
+        jitter.push_packet(100, 2, frame(10));
+        jitter.push_packet(100, 3, frame(10));
+        assert_eq!(jitter.pull().status, JitterStatus::Played);
+
+        jitter.push_packet(200, 50, frame(50));
+        jitter.push_packet(200, 51, frame(51));
+        jitter.push_packet(200, 52, frame(52));
+        assert_eq!(jitter.resync_count(), 1);
+        let played = jitter.pull();
+        assert_eq!(played.status, JitterStatus::Played);
+        assert_eq!(played.samples[FRAME_SAMPLES - 1], 50);
     }
 }
