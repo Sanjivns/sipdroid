@@ -291,15 +291,15 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
     private fun showCodecDialog() {
         val values = arrayOf("auto", "pcmu_first", "pcma_only", "pcmu_only")
         val labels = arrayOf(
-            "PCMA / PCMU (Default)",
-            "PCMU / PCMA",
-            "PCMA only (A-law)",
-            "PCMU only (u-law)",
+            "Automatic (Recommended)",
+            "Prefer US / Japan format",
+            "International / Asia only (PCMA)",
+            "US / Japan only (PCMU)",
         )
         val current = SipCallController.codecPreference(this)
         val selectedIndex = values.indexOf(current).coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle("Audio codecs")
+            .setTitle("Call audio format")
             .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
                 SipCallController.setCodecPreference(this, values[which])
                 render()

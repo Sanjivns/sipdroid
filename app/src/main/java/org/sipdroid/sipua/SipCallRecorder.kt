@@ -10,6 +10,10 @@ import java.io.RandomAccessFile
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Non-blocking two-way 8 kHz 16-bit mono PCM WAV call recorder.
@@ -193,6 +197,8 @@ class SipCallRecorder {
     private fun writeLoop(file: File, out: BufferedOutputStream) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
         var dataBytes = 0L
+        var rxHangoverEnv = 0f
+        var txMixGain = 1f
         val txBuf = ShortArray(FRAME_SAMPLES)
         val rxBuf = ShortArray(FRAME_SAMPLES)
         val byteBuf = ByteArray(FRAME_SAMPLES * 2)
@@ -221,10 +227,19 @@ class SipCallRecorder {
                     if (!recording) break else continue
                 }
                 val frameLen = if (recording) FRAME_SAMPLES else maxOf(txRead, rxRead)
+                val rxRms = frameRms(rxBuf, rxRead)
+                val txRms = frameRms(txBuf, txRead)
+                rxHangoverEnv = max(rxRms, rxHangoverEnv * 0.82f)
+                val targetTxGain = if (rxHangoverEnv > 450f && txRms < rxHangoverEnv * 0.35f && txRms < 1800f) {
+                    0.08f
+                } else {
+                    1.0f
+                }
                 for (i in 0 until frameLen) {
-                    val txSample = if (i < txRead) txBuf[i].toInt() else 0
-                    val rxSample = if (i < rxRead) rxBuf[i].toInt() else 0
-                    val mixed = (txSample + rxSample).coerceIn(-32768, 32767)
+                    txMixGain += (targetTxGain - txMixGain) * 0.08f
+                    val txSample = if (i < txRead) txBuf[i] * txMixGain else 0f
+                    val rxSample = if (i < rxRead) rxBuf[i].toFloat() else 0f
+                    val mixed = softLimit((txSample + rxSample) * 0.88f)
                     val offset = i * 2
                     byteBuf[offset] = (mixed and 0xFF).toByte()
                     byteBuf[offset + 1] = ((mixed ushr 8) and 0xFF).toByte()
@@ -239,6 +254,29 @@ class SipCallRecorder {
             runCatching { out.close() }
         }
         finalizeWav(file, dataBytes)
+    }
+
+    private fun frameRms(samples: ShortArray, len: Int): Float {
+        if (len <= 0) return 0f
+        var sumSq = 0.0
+        for (i in 0 until len) {
+            val s = samples[i].toDouble()
+            sumSq += s * s
+        }
+        return sqrt(sumSq / len).toFloat()
+    }
+
+    private fun softLimit(sample: Float): Int {
+        val threshold = 28000f
+        val mag = abs(sample)
+        val limited = if (mag <= threshold) {
+            sample
+        } else {
+            val excess = mag - threshold
+            val knee = threshold + excess * (4767f / (excess + 4767f))
+            if (sample < 0f) -knee else knee
+        }
+        return limited.roundToInt().coerceIn(-32768, 32767)
     }
 
     private fun readyToDrainLocked(): Boolean {

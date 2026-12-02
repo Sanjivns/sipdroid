@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -14,6 +15,7 @@ import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.os.Process
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * Narrow-band (8 kHz mono PCM16) call audio.
@@ -59,13 +61,22 @@ class SipAudioEngine(context: Context) {
     private var noiseSuppressor: NoiseSuppressor? = null
     private var recordThread: Thread? = null
     private var trackThread: Thread? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+
+    @Volatile
+    private var rxRecentEnv = 0f
+
+    private var txEchoGain = 1f
 
     /** Enters communication mode and starts both directions. */
     fun start() {
         synchronized(guard) {
             if (running) return
             running = true
+            rxRecentEnv = 0f
+            txEchoGain = 1f
             try {
+                requestCallAudioFocus()
                 @Suppress("DEPRECATION")
                 audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
                 applyCommunicationDevice()
@@ -91,6 +102,8 @@ class SipAudioEngine(context: Context) {
     fun stop() {
         synchronized(guard) {
             running = false
+            rxRecentEnv = 0f
+            txEchoGain = 1f
             stopThreads()
             releaseRecord()
             releaseTrack()
@@ -101,6 +114,8 @@ class SipAudioEngine(context: Context) {
     fun release() {
         synchronized(guard) {
             running = false
+            rxRecentEnv = 0f
+            txEchoGain = 1f
             stopThreads()
             recorder.stop()
             releaseRecord()
@@ -120,7 +135,10 @@ class SipAudioEngine(context: Context) {
         synchronized(guard) {
             speakerOn = on
             if (on) bluetoothOn = false
-            if (running) applyCommunicationDevice()
+            if (running) {
+                applyCommunicationDevice()
+                resetEchoCanceler()
+            }
         }
     }
 
@@ -130,7 +148,10 @@ class SipAudioEngine(context: Context) {
         synchronized(guard) {
             bluetoothOn = on
             if (on) speakerOn = false
-            if (running) applyCommunicationDevice()
+            if (running) {
+                applyCommunicationDevice()
+                resetEchoCanceler()
+            }
         }
     }
 
@@ -223,6 +244,7 @@ class SipAudioEngine(context: Context) {
                     )
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .setBufferSizeInBytes(buffer)
+                    .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                     .build()
             } else {
                 @Suppress("DEPRECATION")
@@ -263,9 +285,45 @@ class SipAudioEngine(context: Context) {
                     enabled = audioEffectsEnabled
                 }
             }
+            log("effects attached: aec=${echoCanceler?.enabled} ns=${noiseSuppressor?.enabled}")
         } catch (error: Exception) {
             log("audio effects unavailable: ${error.message}")
         }
+    }
+
+    private fun resetEchoCanceler() {
+        if (!audioEffectsEnabled) return
+        try {
+            if (echoCanceler == null) {
+                val sessionId = record?.audioSessionId ?: 0
+                if (sessionId != 0) attachEffects(sessionId)
+                return
+            }
+            echoCanceler?.enabled = false
+            echoCanceler?.enabled = true
+        } catch (error: Exception) {
+            log("AEC reset failed: ${error.message}")
+        }
+    }
+
+    private fun requestCallAudioFocus() {
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(attributes)
+            .setAcceptsDelayedFocusGain(false)
+            .build()
+        audioFocusRequest = req
+        audioManager.requestAudioFocus(req)
+    }
+
+    private fun abandonCallAudioFocus() {
+        audioFocusRequest?.let { req ->
+            audioManager.abandonAudioFocusRequest(req)
+        }
+        audioFocusRequest = null
     }
 
     private fun startThreads() {
@@ -289,6 +347,23 @@ class SipAudioEngine(context: Context) {
                         -1
                     }
                     if (read > 0) {
+                        if (!muted && speakerOn && audioEffectsEnabled) {
+                            val txRms = frameRms(frame, read)
+                            val rxEnv = rxRecentEnv
+                            val targetGain = if (rxEnv > 500f && txRms < rxEnv * 0.28f && txRms < 1800f) {
+                                0.12f
+                            } else {
+                                1.0f
+                            }
+                            for (i in 0 until read) {
+                                txEchoGain += (targetGain - txEchoGain) * 0.06f
+                                if (txEchoGain < 0.999f) {
+                                    frame[i] = (frame[i] * txEchoGain).toInt().coerceIn(-32768, 32767).toShort()
+                                }
+                            }
+                        } else {
+                            txEchoGain = 1f
+                        }
                         SipNative.writeTxPcm(frame, read)
                         if (recorder.isRecording()) {
                             recorder.feedTx(if (muted) silenceTx else frame, read)
@@ -319,11 +394,14 @@ class SipAudioEngine(context: Context) {
                     val count = SipNative.readRxPcm(frame, FRAME_SAMPLES)
                     try {
                         if (count > 0) {
+                            val rxRms = frameRms(frame, count)
+                            rxRecentEnv = max(rxRms, rxRecentEnv * 0.82f)
                             output.write(frame, 0, count)
                             if (recorder.isRecording()) {
                                 recorder.feedRx(frame, count)
                             }
                         } else {
+                            rxRecentEnv *= 0.82f
                             output.write(silence, 0, FRAME_SAMPLES)
                             if (recorder.isRecording()) {
                                 recorder.feedRx(silence, FRAME_SAMPLES)
@@ -413,7 +491,18 @@ class SipAudioEngine(context: Context) {
         }
     }
 
+    private fun frameRms(samples: ShortArray, len: Int): Float {
+        if (len <= 0) return 0f
+        var sumSq = 0.0
+        for (i in 0 until len) {
+            val s = samples[i].toDouble()
+            sumSq += s * s
+        }
+        return sqrt(sumSq / len).toFloat()
+    }
+
     private fun restoreNormalMode() {
+        abandonCallAudioFocus()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             audioManager.clearCommunicationDevice()
         } else {

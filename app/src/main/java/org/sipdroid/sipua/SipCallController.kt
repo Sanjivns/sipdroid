@@ -324,10 +324,10 @@ object SipCallController : SipCallbacks {
     }
 
     fun codecPreferenceLabel(preference: String): String = when (preference) {
-        "pcmu_first" -> "PCMU / PCMA"
-        "pcma_only" -> "PCMA (A-law)"
-        "pcmu_only" -> "PCMU (u-law)"
-        else -> "PCMA / PCMU"
+        "pcmu_first" -> "US / Japan first"
+        "pcma_only" -> "International only"
+        "pcmu_only" -> "US / Japan only"
+        else -> "Automatic"
     }
 
     fun audioEffectsEnabled(context: Context): Boolean =
