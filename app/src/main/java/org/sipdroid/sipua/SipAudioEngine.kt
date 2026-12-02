@@ -32,12 +32,17 @@ class SipAudioEngine(context: Context) {
         private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
     }
 
+    private val appContext = context.applicationContext
     private val audioManager =
-        context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val guard = Any()
+    private val recorder = SipCallRecorder()
 
     @Volatile
     private var running = false
+
+    @Volatile
+    private var muted = false
 
     @Volatile
     private var speakerOn = false
@@ -94,8 +99,10 @@ class SipAudioEngine(context: Context) {
         synchronized(guard) {
             running = false
             stopThreads()
+            recorder.stop()
             releaseRecord()
             releaseTrack()
+            muted = false
             speakerOn = false
             bluetoothOn = false
             try {
@@ -142,8 +149,19 @@ class SipAudioEngine(context: Context) {
 
     /** Mute is implemented in the Rust RTP sender as comfort silence. */
     fun setMuted(muted: Boolean) {
+        this.muted = muted
         SipNative.setMuted(muted)
     }
+
+    fun startRecording(number: String): String? = synchronized(guard) {
+        recorder.start(appContext, number)
+    }
+
+    fun stopRecording(): String? = synchronized(guard) {
+        recorder.stop()
+    }
+
+    fun isRecording(): Boolean = recorder.isRecording()
 
     private fun createRecord() {
         val buffer = bufferSize(AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_IN, ENCODING))
@@ -236,6 +254,7 @@ class SipAudioEngine(context: Context) {
             override fun run() {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
                 val frame = ShortArray(FRAME_SAMPLES)
+                val silenceTx = ShortArray(FRAME_SAMPLES)
                 try {
                     input.startRecording()
                 } catch (error: Exception) {
@@ -250,6 +269,9 @@ class SipAudioEngine(context: Context) {
                     }
                     if (read > 0) {
                         SipNative.writeTxPcm(frame, read)
+                        if (recorder.isRecording()) {
+                            recorder.feedTx(if (muted) silenceTx else frame, read)
+                        }
                     } else if (read < 0) {
                         break
                     }
@@ -277,8 +299,14 @@ class SipAudioEngine(context: Context) {
                     try {
                         if (count > 0) {
                             output.write(frame, 0, count)
+                            if (recorder.isRecording()) {
+                                recorder.feedRx(frame, count)
+                            }
                         } else {
                             output.write(silence, 0, FRAME_SAMPLES)
+                            if (recorder.isRecording()) {
+                                recorder.feedRx(silence, FRAME_SAMPLES)
+                            }
                         }
                     } catch (error: Exception) {
                         break

@@ -21,6 +21,8 @@ object SipCallController : SipCallbacks {
         fun onCallState(state: Int, remoteUri: String, displayName: String, detail: String)
 
         fun onMediaActive(active: Boolean, sampleRate: Int)
+
+        fun onRecordingState(recording: Boolean) {}
     }
 
     const val STATE_IDLE = 0
@@ -32,6 +34,7 @@ object SipCallController : SipCallbacks {
 
     private const val PREFS = "sipdroid_native"
     private const val KEY_STATUS = "status_notification"
+    private const val KEY_AUTO_RECORD = "auto_record"
     private const val KEY_USER = "username"
     private const val KEY_PASSWORD = "password"
     private const val KEY_SERVER = "server"
@@ -77,6 +80,24 @@ object SipCallController : SipCallbacks {
 
     @Volatile
     private var speakerOn = false
+
+    @Volatile
+    private var sessionNumber = ""
+
+    @Volatile
+    private var sessionDisplayName = ""
+
+    @Volatile
+    private var sessionDirection = SipCallStatsDb.DIR_OUTGOING
+
+    @Volatile
+    private var sessionStartedAt = 0L
+
+    @Volatile
+    private var sessionConnectedAt = 0L
+
+    @Volatile
+    private var sessionRecordingPath: String? = null
 
     fun initialize(context: Context) {
         synchronized(this) {
@@ -208,6 +229,46 @@ object SipCallController : SipCallbacks {
         updateService()
     }
 
+    fun autoRecordEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_AUTO_RECORD, false)
+
+    fun setAutoRecordEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AUTO_RECORD, enabled)
+            .apply()
+    }
+
+    fun isRecording(): Boolean = audio?.isRecording() ?: false
+
+    fun setRecording(on: Boolean): Boolean {
+        val engine = audio ?: return false
+        return if (on) {
+            val number = sessionNumber.ifBlank { SipCallStatsDb.cleanSipNumber(remoteUri) }
+            val path = engine.startRecording(number)
+            val active = path != null
+            if (active) {
+                sessionRecordingPath = path
+            }
+            notifyRecordingState(active)
+            active
+        } else {
+            val stopped = engine.stopRecording()
+            if (stopped != null) {
+                sessionRecordingPath = stopped
+            }
+            notifyRecordingState(false)
+            true
+        }
+    }
+
+    private fun notifyRecordingState(recording: Boolean) {
+        for (listener in listeners) {
+            listener.onRecordingState(recording)
+        }
+    }
+
     override fun onRegistrationState(isRegistered: Boolean, reason: String) {
         registered = isRegistered
         registrationReason = reason
@@ -218,13 +279,88 @@ object SipCallController : SipCallbacks {
     }
 
     override fun onCallState(state: Int, uri: String, name: String, detail: String) {
+        val previousState = callState
         callState = state
         remoteUri = uri
         displayName = name
         lastDetail = detail
-        if (state == STATE_IDLE) {
+        if (state != STATE_IDLE) {
+            val cleaned = SipCallStatsDb.cleanSipNumber(uri)
+            if (previousState == STATE_IDLE || sessionStartedAt == 0L) {
+                sessionStartedAt = System.currentTimeMillis()
+                sessionConnectedAt = 0L
+                sessionRecordingPath = null
+                sessionDirection = if (state == STATE_INCOMING) {
+                    SipCallStatsDb.DIR_INCOMING
+                } else {
+                    SipCallStatsDb.DIR_OUTGOING
+                }
+                sessionNumber = cleaned
+                sessionDisplayName = name.trim()
+            } else {
+                if (sessionNumber.isBlank() && cleaned.isNotBlank()) {
+                    sessionNumber = cleaned
+                }
+                if (sessionDisplayName.isBlank() && name.isNotBlank()) {
+                    sessionDisplayName = name.trim()
+                }
+            }
+            if (state == STATE_ACTIVE) {
+                if (sessionConnectedAt == 0L) {
+                    sessionConnectedAt = System.currentTimeMillis()
+                }
+                val ctx = appContext
+                if (ctx != null && autoRecordEnabled(ctx) && !isRecording()) {
+                    setRecording(true)
+                }
+            }
+        } else {
+            val endedAt = System.currentTimeMillis()
+            val stoppedPath = audio?.stopRecording()
+            val finalRecordingPath = stoppedPath ?: sessionRecordingPath
+            notifyRecordingState(false)
             speakerOn = false
             audio?.release()
+
+            val recordedNumber = sessionNumber.ifBlank { SipCallStatsDb.cleanSipNumber(uri) }
+            val recordedName = sessionDisplayName.ifBlank { name.trim() }
+            val startedAt = if (sessionStartedAt > 0L) sessionStartedAt else endedAt
+            val durationSec = if (sessionConnectedAt > 0L) {
+                ((endedAt - sessionConnectedAt) / 1000L).coerceAtLeast(1L)
+            } else {
+                0L
+            }
+            val finalDirection = if (sessionDirection == SipCallStatsDb.DIR_INCOMING && sessionConnectedAt == 0L) {
+                SipCallStatsDb.DIR_MISSED
+            } else {
+                sessionDirection
+            }
+
+            sessionNumber = ""
+            sessionDisplayName = ""
+            sessionDirection = SipCallStatsDb.DIR_OUTGOING
+            sessionStartedAt = 0L
+            sessionConnectedAt = 0L
+            sessionRecordingPath = null
+
+            val ctx = appContext
+            if (ctx != null && recordedNumber.isNotBlank()) {
+                executor.execute {
+                    val resolvedName = if (recordedName.isBlank() || recordedName == recordedNumber) {
+                        SipCallStatsDb.resolveContactName(ctx, recordedNumber)
+                    } else {
+                        recordedName
+                    }
+                    SipCallStatsDb.get(ctx).insertCall(
+                        number = recordedNumber,
+                        displayName = resolvedName,
+                        direction = finalDirection,
+                        startedAt = startedAt,
+                        durationSec = durationSec,
+                        recordingPath = finalRecordingPath,
+                    )
+                }
+            }
         }
         for (listener in listeners) {
             listener.onCallState(state, uri, name, detail)

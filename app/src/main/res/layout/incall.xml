@@ -126,10 +126,10 @@
                     android:layout_height="wrap_content"
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
-                    android:paddingLeft="18dp"
-                    android:paddingRight="18dp"
+                    android:paddingLeft="24dp"
+                    android:paddingRight="24dp"
                     android:paddingTop="8dp"
-                    android:paddingBottom="40dp">
+                    android:paddingBottom="34dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -205,6 +205,60 @@
                                 style="@style/Widget.Sipdroid.InCallActionLabel"
                                 android:text="@string/menu_speaker" />
                         </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical">
+
+                            <ImageButton
+                                android:id="@+id/ctrl_record"
+                                android:layout_width="64dp"
+                                android:layout_height="64dp"
+                                android:background="@drawable/bg_incall_action"
+                                android:contentDescription="Record"
+                                android:padding="18dp"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/ic_vec_record"
+                                android:tint="@color/text_primary" />
+
+                            <TextView
+                                style="@style/Widget.Sipdroid.InCallActionLabel"
+                                android:text="Record" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical">
+
+                            <ImageButton
+                                android:id="@+id/ctrl_hold"
+                                android:layout_width="64dp"
+                                android:layout_height="64dp"
+                                android:background="@drawable/bg_incall_action"
+                                android:contentDescription="@string/menu_hold"
+                                android:padding="18dp"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/ic_vec_pause"
+                                android:tint="@color/text_primary" />
+
+                            <TextView
+                                style="@style/Widget.Sipdroid.InCallActionLabel"
+                                android:text="@string/menu_hold" />
+                        </LinearLayout>
 
                         <LinearLayout
                             android:id="@+id/ctrl_bluetooth_container"
@@ -230,36 +284,13 @@
                                 style="@style/Widget.Sipdroid.InCallActionLabel"
                                 android:text="@string/menu_bluetooth" />
                         </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center_horizontal"
-                            android:orientation="vertical">
-
-                            <ImageButton
-                                android:id="@+id/ctrl_hold"
-                                android:layout_width="64dp"
-                                android:layout_height="64dp"
-                                android:background="@drawable/bg_incall_action"
-                                android:contentDescription="@string/menu_hold"
-                                android:padding="18dp"
-                                android:scaleType="fitCenter"
-                                android:src="@drawable/ic_vec_pause"
-                                android:tint="@color/text_primary" />
-
-                            <TextView
-                                style="@style/Widget.Sipdroid.InCallActionLabel"
-                                android:text="@string/menu_hold" />
-                        </LinearLayout>
                     </LinearLayout>
 
                     <ImageButton
                         android:id="@+id/ctrl_end"
                         android:layout_width="76dp"
                         android:layout_height="76dp"
-                        android:layout_marginTop="28dp"
+                        android:layout_marginTop="24dp"
                         android:background="@drawable/bg_end_button"
                         android:contentDescription="@string/menu_endCall"
                         android:padding="22dp"

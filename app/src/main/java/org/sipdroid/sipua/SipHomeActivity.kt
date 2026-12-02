@@ -1,36 +1,73 @@
 package org.sipdroid.sipua
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
- * PenguinOS Liquid Glass home: floating nav capsule over Recents and Keypad.
+ * PenguinOS Liquid Glass home: floating nav capsule over Recents, Keypad and Stats.
  */
 class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
+
+    companion object {
+        private const val TAB_RECENTS = 0
+        private const val TAB_KEYPAD = 1
+        private const val TAB_STATS = 2
+    }
+
+    private val statsExecutor = Executors.newSingleThreadExecutor { Thread(it, "sip-stats") }
+    private val recordingButtons = HashMap<Long, ImageButton>()
 
     private lateinit var statusPill: LinearLayout
     private lateinit var statusDot: ImageView
     private lateinit var statusText: TextView
     private lateinit var recentsPanel: View
     private lateinit var keypadPanel: View
+    private lateinit var statsPanel: View
     private lateinit var recentsTab: LinearLayout
     private lateinit var keypadTab: LinearLayout
+    private lateinit var statsTab: LinearLayout
     private lateinit var recentsLabel: TextView
     private lateinit var keypadLabel: TextView
+    private lateinit var statsLabel: TextView
     private lateinit var recentsIcon: ImageView
     private lateinit var keypadIcon: ImageView
+    private lateinit var statsIcon: ImageView
+    private lateinit var periodAll: TextView
+    private lateinit var period30d: TextView
+    private lateinit var period7d: TextView
+    private lateinit var statsTotalTime: TextView
+    private lateinit var statsTotalCalls: TextView
+    private lateinit var statsAvgDuration: TextView
+    private lateinit var statsTotalRecordings: TextView
+    private lateinit var statsNumbersContainer: LinearLayout
+    private lateinit var statsNumbersEmpty: TextView
+    private lateinit var statsRecordingsContainer: LinearLayout
+    private lateinit var statsRecordingsEmpty: TextView
     private lateinit var numberDisplay: EditText
     private lateinit var sipInput: EditText
     private lateinit var deleteKey: ImageButton
@@ -39,6 +76,10 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
     private lateinit var recentEmpty: View
 
     private var lastCallState = SipCallController.STATE_IDLE
+    private var selectedTab = TAB_RECENTS
+    private var selectedPeriodDays = 0
+    private var mediaPlayer: MediaPlayer? = null
+    private var playingRecordingId: Long? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +90,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
         recentList.adapter = adapter
         wireTopBar()
         wireTabs()
+        wireStatsPeriods()
         wireKeypad()
         wireActions()
         requestRuntimePermissions()
@@ -70,12 +112,27 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
         statusText = findViewById(R.id.status_text)
         recentsPanel = findViewById(R.id.recents_panel)
         keypadPanel = findViewById(R.id.keypad_panel)
+        statsPanel = findViewById(R.id.stats_panel)
         recentsTab = findViewById(R.id.recents_tab)
         keypadTab = findViewById(R.id.keypad_tab)
+        statsTab = findViewById(R.id.stats_tab)
         recentsLabel = findViewById(R.id.recents_tab_label)
         keypadLabel = findViewById(R.id.keypad_tab_label)
+        statsLabel = findViewById(R.id.stats_tab_label)
         recentsIcon = findViewById(R.id.recents_tab_icon)
         keypadIcon = findViewById(R.id.keypad_tab_icon)
+        statsIcon = findViewById(R.id.stats_tab_icon)
+        periodAll = findViewById(R.id.period_all)
+        period30d = findViewById(R.id.period_30d)
+        period7d = findViewById(R.id.period_7d)
+        statsTotalTime = findViewById(R.id.stats_total_time)
+        statsTotalCalls = findViewById(R.id.stats_total_calls)
+        statsAvgDuration = findViewById(R.id.stats_avg_duration)
+        statsTotalRecordings = findViewById(R.id.stats_total_recordings)
+        statsNumbersContainer = findViewById(R.id.stats_numbers_container)
+        statsNumbersEmpty = findViewById(R.id.stats_numbers_empty)
+        statsRecordingsContainer = findViewById(R.id.stats_recordings_container)
+        statsRecordingsEmpty = findViewById(R.id.stats_recordings_empty)
         numberDisplay = findViewById(R.id.txt_callee2)
         sipInput = findViewById(R.id.txt_callee)
         deleteKey = findViewById(R.id.kdel)
@@ -94,20 +151,54 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
     }
 
     private fun wireTabs() {
-        recentsTab.setOnClickListener { selectTab(recents = true) }
-        keypadTab.setOnClickListener { selectTab(recents = false) }
+        recentsTab.setOnClickListener { selectTab(TAB_RECENTS) }
+        keypadTab.setOnClickListener { selectTab(TAB_KEYPAD) }
+        statsTab.setOnClickListener { selectTab(TAB_STATS) }
     }
 
-    private fun selectTab(recents: Boolean) {
-        recentsPanel.visibility = if (recents) View.VISIBLE else View.GONE
-        keypadPanel.visibility = if (recents) View.GONE else View.VISIBLE
-        recentsTab.setBackgroundResource(if (recents) R.drawable.bg_tab_selected else 0)
-        keypadTab.setBackgroundResource(if (recents) 0 else R.drawable.bg_tab_selected)
-        recentsLabel.setTextColor(color(if (recents) R.color.text_primary else R.color.text_secondary))
-        keypadLabel.setTextColor(color(if (recents) R.color.text_secondary else R.color.text_primary))
-        recentsIcon.imageTintList = tint(if (recents) R.color.text_primary else R.color.text_secondary)
-        keypadIcon.imageTintList = tint(if (recents) R.color.text_secondary else R.color.text_primary)
-        if (recents) refreshRecents()
+    private fun wireStatsPeriods() {
+        periodAll.setOnClickListener { selectPeriod(0) }
+        period30d.setOnClickListener { selectPeriod(30) }
+        period7d.setOnClickListener { selectPeriod(7) }
+    }
+
+    private fun selectPeriod(days: Int) {
+        selectedPeriodDays = days
+        updatePeriodPill(periodAll, days == 0)
+        updatePeriodPill(period30d, days == 30)
+        updatePeriodPill(period7d, days == 7)
+        refreshStats()
+    }
+
+    private fun updatePeriodPill(view: TextView, selected: Boolean) {
+        view.setBackgroundResource(if (selected) R.drawable.bg_tab_selected else 0)
+        view.setTextColor(color(if (selected) R.color.text_primary else R.color.text_secondary))
+    }
+
+    private fun selectTab(tab: Int) {
+        selectedTab = tab
+        if (tab != TAB_STATS) {
+            stopPlayback()
+        }
+        recentsPanel.visibility = if (tab == TAB_RECENTS) View.VISIBLE else View.GONE
+        keypadPanel.visibility = if (tab == TAB_KEYPAD) View.VISIBLE else View.GONE
+        statsPanel.visibility = if (tab == TAB_STATS) View.VISIBLE else View.GONE
+
+        applyTabStyle(recentsTab, recentsIcon, recentsLabel, tab == TAB_RECENTS)
+        applyTabStyle(keypadTab, keypadIcon, keypadLabel, tab == TAB_KEYPAD)
+        applyTabStyle(statsTab, statsIcon, statsLabel, tab == TAB_STATS)
+
+        when (tab) {
+            TAB_RECENTS -> refreshRecents()
+            TAB_STATS -> refreshStats()
+        }
+    }
+
+    private fun applyTabStyle(tabView: LinearLayout, icon: ImageView, label: TextView, selected: Boolean) {
+        tabView.setBackgroundResource(if (selected) R.drawable.bg_tab_selected else 0)
+        val tintColor = if (selected) R.color.text_primary else R.color.text_secondary
+        label.setTextColor(color(tintColor))
+        icon.imageTintList = tint(tintColor)
     }
 
     private fun wireKeypad() {
@@ -197,6 +288,200 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
         recentEmpty.visibility = if (calls.isEmpty()) View.VISIBLE else View.GONE
     }
 
+    private fun refreshStats() {
+        val since = if (selectedPeriodDays > 0) {
+            System.currentTimeMillis() - TimeUnit.DAYS.toMillis(selectedPeriodDays.toLong())
+        } else {
+            0L
+        }
+        statsExecutor.execute {
+            val db = SipCallStatsDb.get(this)
+            val summary = db.getSummary(since)
+            val numbers = db.getPerNumberStats(since, limit = 50)
+            val recordings = db.getRecordings(limit = 100)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                renderStats(summary, numbers, recordings)
+            }
+        }
+    }
+
+    private fun renderStats(
+        summary: SipCallStatsDb.StatsSummary,
+        numbers: List<SipCallStatsDb.NumberStat>,
+        recordings: List<SipCallStatsDb.CallRecording>,
+    ) {
+        statsTotalTime.text = SipCallStatsDb.formatDuration(summary.totalDurationSec)
+        statsTotalCalls.text = summary.totalCalls.toString()
+        val connectedCalls = (summary.outgoingCalls + summary.incomingCalls).coerceAtLeast(0)
+        val avgSec = if (connectedCalls > 0) summary.totalDurationSec / connectedCalls else 0L
+        statsAvgDuration.text = SipCallStatsDb.formatDuration(avgSec)
+        statsTotalRecordings.text = recordings.size.toString()
+
+        val inflater = LayoutInflater.from(this)
+        statsNumbersContainer.removeAllViews()
+        statsNumbersEmpty.visibility = if (numbers.isEmpty()) View.VISIBLE else View.GONE
+        val maxDuration = numbers.maxOfOrNull { it.totalDurationSec }?.coerceAtLeast(1L) ?: 1L
+        numbers.forEachIndexed { index, stat ->
+            if (index > 0) addDivider(statsNumbersContainer)
+            val row = inflater.inflate(R.layout.item_number_stat, statsNumbersContainer, false)
+            val label = stat.displayName.ifBlank { stat.number }
+            val avatarBg = row.findViewById<FrameLayout>(R.id.stat_avatar_bg)
+            (avatarBg.background as? GradientDrawable)?.setColor(SipRecents.avatarColor(label))
+            row.findViewById<TextView>(R.id.stat_avatar_text).text = SipRecents.initial(label)
+            row.findViewById<TextView>(R.id.stat_title).text = label
+            val callsWord = if (stat.callCount == 1) "call" else "calls"
+            val parts = ArrayList<String>()
+            parts.add("${stat.callCount} $callsWord")
+            if (stat.displayName.isNotBlank() && stat.displayName != stat.number) {
+                parts.add(stat.number)
+            }
+            if (stat.recordingCount > 0) {
+                parts.add("${stat.recordingCount} rec")
+            }
+            row.findViewById<TextView>(R.id.stat_subtitle).text = parts.joinToString(" · ")
+            row.findViewById<TextView>(R.id.stat_duration).text =
+                SipCallStatsDb.formatDuration(stat.totalDurationSec)
+            val progress = row.findViewById<ProgressBar>(R.id.stat_progress)
+            progress.progress = if (stat.totalDurationSec > 0L) {
+                ((stat.totalDurationSec * 1000L) / maxDuration).toInt().coerceIn(25, 1000)
+            } else {
+                0
+            }
+            row.setOnClickListener { startCall(stat.number) }
+            statsNumbersContainer.addView(row)
+        }
+
+        recordingButtons.clear()
+        statsRecordingsContainer.removeAllViews()
+        statsRecordingsEmpty.visibility = if (recordings.isEmpty()) View.VISIBLE else View.GONE
+        val dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+        recordings.forEachIndexed { index, rec ->
+            if (index > 0) addDivider(statsRecordingsContainer)
+            val row = inflater.inflate(R.layout.item_recording, statsRecordingsContainer, false)
+            val label = rec.displayName.ifBlank { rec.number }
+            row.findViewById<TextView>(R.id.rec_title).text = label
+            row.findViewById<TextView>(R.id.rec_subtitle).text =
+                "${dateFormat.format(Date(rec.startedAt))} · ${SipCallStatsDb.formatDuration(rec.durationSec)}"
+
+            val playBtn = row.findViewById<ImageButton>(R.id.rec_play_btn)
+            recordingButtons[rec.id] = playBtn
+            updatePlayButton(playBtn, playingRecordingId == rec.id)
+            playBtn.setOnClickListener { togglePlayback(rec) }
+
+            row.findViewById<ImageButton>(R.id.rec_share_btn).setOnClickListener {
+                shareRecording(rec)
+            }
+            row.findViewById<ImageButton>(R.id.rec_delete_btn).setOnClickListener {
+                confirmDeleteRecording(rec)
+            }
+            statsRecordingsContainer.addView(row)
+        }
+    }
+
+    private fun addDivider(container: LinearLayout) {
+        val divider = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                resources.displayMetrics.density.toInt().coerceAtLeast(1),
+            )
+            setBackgroundColor(getColor(R.color.divider_line))
+        }
+        container.addView(divider)
+    }
+
+    private fun togglePlayback(recording: SipCallStatsDb.CallRecording) {
+        if (playingRecordingId == recording.id) {
+            stopPlayback()
+            return
+        }
+        stopPlayback()
+        val file = File(recording.path)
+        if (!file.exists()) {
+            Toast.makeText(this, "Recording file missing", Toast.LENGTH_SHORT).show()
+            refreshStats()
+            return
+        }
+        try {
+            val player = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+                setDataSource(recording.path)
+                prepare()
+                setOnCompletionListener { stopPlayback() }
+                start()
+            }
+            mediaPlayer = player
+            playingRecordingId = recording.id
+            recordingButtons[recording.id]?.let { updatePlayButton(it, true) }
+        } catch (error: Exception) {
+            Toast.makeText(this, "Unable to play recording", Toast.LENGTH_SHORT).show()
+            stopPlayback()
+        }
+    }
+
+    private fun stopPlayback() {
+        val currentId = playingRecordingId
+        playingRecordingId = null
+        currentId?.let { id -> recordingButtons[id]?.let { updatePlayButton(it, false) } }
+        try {
+            mediaPlayer?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            mediaPlayer?.release()
+        } catch (_: Exception) {
+        }
+        mediaPlayer = null
+    }
+
+    private fun updatePlayButton(button: ImageButton, playing: Boolean) {
+        button.isSelected = playing
+        button.setImageResource(if (playing) R.drawable.ic_vec_stop else R.drawable.ic_vec_play)
+        val tintColor = if (playing) Color.BLACK else color(R.color.text_primary)
+        button.imageTintList = android.content.res.ColorStateList.valueOf(tintColor)
+    }
+
+    private fun shareRecording(recording: SipCallStatsDb.CallRecording) {
+        val file = File(recording.path)
+        if (!file.exists()) {
+            Toast.makeText(this, "Recording file missing", Toast.LENGTH_SHORT).show()
+            refreshStats()
+            return
+        }
+        val uri = SipRecordingProvider.uriFor(this, file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "audio/wav"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, "Share recording"))
+    }
+
+    private fun confirmDeleteRecording(recording: SipCallStatsDb.CallRecording) {
+        val label = recording.displayName.ifBlank { recording.number }
+        AlertDialog.Builder(this)
+            .setTitle("Delete recording?")
+            .setMessage("Remove the audio recording for $label? Call duration statistics will be kept.")
+            .setPositiveButton("Delete") { _, _ ->
+                if (playingRecordingId == recording.id) {
+                    stopPlayback()
+                }
+                statsExecutor.execute {
+                    SipCallStatsDb.get(this).deleteRecording(recording.id)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) refreshStats()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun updateStatus(registered: Boolean) {
         runOnUiThread {
             statusPill.setBackgroundResource(
@@ -220,13 +505,22 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
     }
 
     override fun onStop() {
+        stopPlayback()
         SipCallController.removeListener(this)
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        statsExecutor.shutdown()
+        super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
         refreshRecents()
+        if (selectedTab == TAB_STATS) {
+            refreshStats()
+        }
         updateDeleteVisibility()
     }
 
@@ -262,6 +556,11 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
             PackageManager.PERMISSION_GRANTED
         ) {
             wanted.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            wanted.add(Manifest.permission.READ_CONTACTS)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=

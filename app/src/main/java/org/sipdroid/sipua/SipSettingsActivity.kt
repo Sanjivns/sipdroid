@@ -17,6 +17,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener {
     private lateinit var accountStatus: TextView
     private lateinit var transportValue: TextView
     private lateinit var statusSwitch: Switch
+    private lateinit var autoRecordSwitch: Switch
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,6 +26,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener {
         accountStatus = findViewById(R.id.account_status)
         transportValue = findViewById(R.id.transport_value)
         statusSwitch = findViewById(R.id.switch_status_notification)
+        autoRecordSwitch = findViewById(R.id.switch_auto_record)
         findViewById<TextView>(R.id.version_value).text = BuildConfig.VERSION_NAME
 
         findViewById<ImageButton>(R.id.back_button).setOnClickListener { finish() }
@@ -38,6 +40,10 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener {
         statusSwitch.isChecked = SipCallController.statusNotificationsEnabled(this)
         statusSwitch.setOnCheckedChangeListener { _, checked ->
             SipCallController.setStatusNotificationsEnabled(this, checked)
+        }
+        autoRecordSwitch.isChecked = SipCallController.autoRecordEnabled(this)
+        autoRecordSwitch.setOnCheckedChangeListener { _, checked ->
+            SipCallController.setAutoRecordEnabled(this, checked)
         }
         render()
     }

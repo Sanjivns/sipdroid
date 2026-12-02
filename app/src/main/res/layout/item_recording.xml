@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingTop="12dp"
+    android:paddingBottom="12dp">
+
+    <ImageButton
+        android:id="@+id/rec_play_btn"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:background="@drawable/bg_incall_action"
+        android:contentDescription="Play recording"
+        android:padding="9dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_vec_play"
+        android:tint="@color/text_primary" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginLeft="12dp"
+        android:layout_marginRight="8dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/rec_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:fontFamily="sans-serif-medium" />
+
+        <TextView
+            android:id="@+id/rec_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/rec_share_btn"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Share recording"
+        android:padding="7dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_vec_share"
+        android:tint="@color/text_secondary" />
+
+    <ImageButton
+        android:id="@+id/rec_delete_btn"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginLeft="4dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Delete recording"
+        android:padding="7dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_vec_delete"
+        android:tint="@color/danger" />
+</LinearLayout>

@@ -13,6 +13,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 /**
  * PenguinOS Liquid Glass in-call screen. Caller information and controls are
@@ -31,6 +32,8 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
     private lateinit var callerNumber: TextView
     private lateinit var callerState: TextView
     private lateinit var chronometer: Chronometer
+    private lateinit var recordingIndicator: View
+    private lateinit var recordButton: ImageButton
 
     private var muted = false
     private var held = false
@@ -62,6 +65,8 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         callerNumber = findViewById(R.id.caller_number)
         callerState = findViewById(R.id.caller_state)
         chronometer = findViewById(R.id.call_chronometer)
+        recordingIndicator = findViewById(R.id.recording_indicator)
+        recordButton = findViewById(R.id.ctrl_record)
         dtmfDigits.isFocusable = false
     }
 
@@ -93,6 +98,13 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
             held = !held
             SipCallController.setHeld(held)
             setToggle(findViewById(R.id.ctrl_hold), held)
+        }
+        recordButton.setOnClickListener {
+            val next = !SipCallController.isRecording()
+            val ok = SipCallController.setRecording(next)
+            if (next && !ok) {
+                Toast.makeText(this, "Recording unavailable", Toast.LENGTH_SHORT).show()
+            }
         }
         findViewById<ImageButton>(R.id.ctrl_bluetooth).setOnClickListener {
             bluetooth = !bluetooth
@@ -131,12 +143,12 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
             finish()
             return
         }
-        val number = cleanSipNumber(uri)
+        val number = SipCallStatsDb.cleanSipNumber(uri)
         val rawName = name.trim()
         val cleanName = if (rawName.startsWith("sip:", ignoreCase = true) ||
             rawName.startsWith("sips:", ignoreCase = true)
         ) {
-            cleanSipNumber(rawName)
+            SipCallStatsDb.cleanSipNumber(rawName)
         } else {
             rawName
         }
@@ -186,19 +198,14 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         }
         held = state == SipCallController.STATE_HOLD
         setToggle(findViewById(R.id.ctrl_hold), held)
+        updateRecordingUi(SipCallController.isRecording())
     }
 
-    private fun cleanSipNumber(raw: String): String {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return ""
-        val withoutScheme = when {
-            trimmed.startsWith("sips:", ignoreCase = true) -> trimmed.substring(5)
-            trimmed.startsWith("sip:", ignoreCase = true) -> trimmed.substring(4)
-            else -> trimmed
-        }
-        val beforeParams = withoutScheme.substringBefore(';').substringBefore('?')
-        val user = beforeParams.substringBefore('@').trim()
-        return user.ifEmpty { trimmed }
+    private fun updateRecordingUi(recording: Boolean) {
+        recordButton.isSelected = recording
+        val tint = if (recording) getColor(R.color.danger) else getColor(R.color.text_primary)
+        recordButton.imageTintList = ColorStateList.valueOf(tint)
+        recordingIndicator.visibility = if (recording) View.VISIBLE else View.GONE
     }
 
     private fun startChronometer() {
@@ -227,6 +234,7 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         bluetooth = SipCallController.isBluetoothOn()
         setToggle(findViewById(R.id.ctrl_speaker), SipCallController.isSpeakerOn())
         setToggle(findViewById(R.id.ctrl_bluetooth), bluetooth)
+        updateRecordingUi(SipCallController.isRecording())
     }
 
     override fun onStop() {
@@ -242,6 +250,10 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
     }
 
     override fun onMediaActive(active: Boolean, sampleRate: Int) {
+    }
+
+    override fun onRecordingState(recording: Boolean) {
+        runOnUiThread { updateRecordingUi(recording) }
     }
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")

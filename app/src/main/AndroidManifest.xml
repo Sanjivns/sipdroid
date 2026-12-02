@@ -162,6 +162,11 @@
             android:authorities="${applicationId}.debug"
             android:exported="false"
             android:grantUriPermissions="true" />
+        <provider
+            android:name=".SipRecordingProvider"
+            android:authorities="${applicationId}.recordings"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 	<uses-permission android:name="android.permission.INTERNET"></uses-permission>
 	<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"></uses-permission>
