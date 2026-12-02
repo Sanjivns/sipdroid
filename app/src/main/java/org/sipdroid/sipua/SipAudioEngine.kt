@@ -274,7 +274,7 @@ class SipAudioEngine(context: Context) {
     }
 
     private fun bufferSize(minimum: Int): Int =
-        max(if (minimum > 0) minimum else 0, FRAME_SAMPLES * 2 * 6)
+        max(if (minimum > 0) minimum else 0, FRAME_SAMPLES * 2 * 4)
 
     private fun attachEffects(sessionId: Int) {
         if (sessionId == 0 || !audioEffectsEnabled) return
@@ -389,6 +389,9 @@ class SipAudioEngine(context: Context) {
                 val frame = ShortArray(FRAME_SAMPLES)
                 val silence = ShortArray(FRAME_SAMPLES)
                 try {
+                    for (i in 0 until 3) {
+                        output.write(silence, 0, FRAME_SAMPLES)
+                    }
                     output.play()
                 } catch (error: Exception) {
                     log("AudioTrack play failed: ${error.message}")

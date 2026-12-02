@@ -77,6 +77,8 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     private lateinit var statsRecordingsEmpty: TextView
     private lateinit var numberDisplay: EditText
     private lateinit var dialpadContainer: View
+    private lateinit var dialpadSuggestionsCard: View
+    private lateinit var dialpadSuggestionsContainer: LinearLayout
     private lateinit var contactsSearchPanel: View
     private lateinit var contactsSearchInput: EditText
     private lateinit var contactsList: ListView
@@ -92,6 +94,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     private var selectedTab = TAB_RECENTS
     private var selectedPeriodDays = 0
     private var contactsMode = false
+    private var cachedContacts: List<PhoneContact> = emptyList()
     private var mediaPlayer: MediaPlayer? = null
     private var playingRecordingId: Long? = null
     private var pendingNotificationInstall = false
@@ -113,6 +116,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         wireKeypad()
         wireActions()
         requestRuntimePermissions()
+        loadContactsAsync()
         pendingNotificationInstall = intent?.getBooleanExtra(SipAppUpdater.EXTRA_INSTALL_UPDATE, false) == true
         SipAppUpdater.checkAndAutoDownload(this, force = false)
         SipCallController.loadAccount(this)?.let { account ->
@@ -157,6 +161,8 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         statsRecordingsEmpty = findViewById(R.id.stats_recordings_empty)
         numberDisplay = findViewById(R.id.txt_callee2)
         dialpadContainer = findViewById(R.id.dialpad_container)
+        dialpadSuggestionsCard = findViewById(R.id.dialpad_suggestions_card)
+        dialpadSuggestionsContainer = findViewById(R.id.dialpad_suggestions_container)
         contactsSearchPanel = findViewById(R.id.contacts_search_panel)
         contactsSearchInput = findViewById(R.id.contacts_search_input)
         contactsList = findViewById(R.id.contacts_list)
@@ -252,7 +258,9 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         deleteKey.setOnClickListener { deleteLast() }
         deleteKey.setOnLongClickListener {
             numberDisplay.setText("")
+            updateNumberSize()
             updateDeleteVisibility()
+            updateDialpadSuggestions()
             true
         }
     }
@@ -320,6 +328,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         } else {
             imm?.hideSoftInputFromWindow(contactsSearchInput.windowToken, 0)
         }
+        updateDialpadSuggestions()
     }
 
     private fun loadContactsAsync() {
@@ -327,9 +336,56 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
             val loaded = SipContacts.load(this)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
+                cachedContacts = loaded
                 contactsAdapter.submit(loaded)
                 updateContactsEmpty()
+                updateDialpadSuggestions()
             }
+        }
+    }
+
+    private fun updateDialpadSuggestions() {
+        if (contactsMode) {
+            dialpadSuggestionsCard.visibility = View.GONE
+            return
+        }
+        val query = numberDisplay.text?.toString().orEmpty()
+        val matches = SipContacts.matchDialpad(cachedContacts, query, limit = 3)
+        dialpadSuggestionsContainer.removeAllViews()
+        if (matches.isEmpty()) {
+            dialpadSuggestionsCard.visibility = View.GONE
+            return
+        }
+        dialpadSuggestionsCard.visibility = View.VISIBLE
+        val inflater = LayoutInflater.from(this)
+        matches.forEachIndexed { index, contact ->
+            if (index > 0) addDivider(dialpadSuggestionsContainer)
+            val row = inflater.inflate(R.layout.item_recent_call, dialpadSuggestionsContainer, false)
+            row.findViewById<TextView>(R.id.recent_title).text = contact.name
+            row.findViewById<View>(R.id.recent_count).visibility = View.GONE
+            row.findViewById<View>(R.id.recent_type_icon).visibility = View.GONE
+            row.findViewById<TextView>(R.id.recent_subtitle).text = contact.number
+            row.findViewById<View>(R.id.recent_avatar_icon).visibility = View.GONE
+            val avatarText = row.findViewById<TextView>(R.id.recent_avatar_text)
+            avatarText.visibility = View.VISIBLE
+            avatarText.text = SipRecents.initial(contact.name)
+            val avatarBg = row.findViewById<FrameLayout>(R.id.recent_avatar_bg)
+            (avatarBg.background as? GradientDrawable)?.setColor(SipRecents.avatarColor(contact.name))
+            row.findViewById<ImageButton>(R.id.recent_call_btn).setOnClickListener {
+                startCall(contact.number, contact.name)
+            }
+            row.setOnClickListener {
+                startCall(contact.number, contact.name)
+            }
+            row.setOnLongClickListener {
+                numberDisplay.setText(contact.number)
+                numberDisplay.setSelection(contact.number.length)
+                updateNumberSize()
+                updateDeleteVisibility()
+                updateDialpadSuggestions()
+                true
+            }
+            dialpadSuggestionsContainer.addView(row)
         }
     }
 
@@ -362,6 +418,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         numberDisplay.text.append(digit)
         updateNumberSize()
         updateDeleteVisibility()
+        updateDialpadSuggestions()
     }
 
     private fun deleteLast() {
@@ -370,6 +427,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
             text.delete(text.length - 1, text.length)
             updateNumberSize()
             updateDeleteVisibility()
+            updateDialpadSuggestions()
         }
     }
 
@@ -673,9 +731,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         if (selectedTab == TAB_STATS) {
             refreshStats()
         }
-        if (contactsMode) {
-            loadContactsAsync()
-        }
+        loadContactsAsync()
         updateDeleteVisibility()
         SipAppUpdater.resumePendingInstall(this)
         val st = SipAppUpdater.currentState()

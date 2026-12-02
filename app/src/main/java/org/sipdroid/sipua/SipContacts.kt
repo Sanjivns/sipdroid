@@ -58,6 +58,60 @@ object SipContacts {
         }
         return contacts
     }
+
+    fun matchDialpad(
+        contacts: List<PhoneContact>,
+        typed: String,
+        limit: Int = 3,
+    ): List<PhoneContact> {
+        val rawDigits = typed.filter { it.isDigit() || it == '+' }
+        val digitsOnly = rawDigits.filter { it.isDigit() }
+        if (rawDigits.isEmpty() && digitsOnly.isEmpty()) return emptyList()
+
+        val numberMatches = ArrayList<PhoneContact>()
+        val nameMatches = ArrayList<PhoneContact>()
+        val seen = HashSet<String>()
+        for (contact in contacts) {
+            val normalized = SipCallRates.normalizeForRate(contact.number)
+            val contactDigits = normalized.filter { it.isDigit() }
+            val key = "${contact.name.lowercase(Locale.ROOT)}|$normalized"
+            val matchesNumber = (rawDigits.isNotEmpty() && normalized.contains(rawDigits)) ||
+                (digitsOnly.isNotEmpty() && contactDigits.contains(digitsOnly))
+            if (matchesNumber) {
+                if (seen.add(key)) numberMatches.add(contact)
+            } else if (digitsOnly.length >= 2 && t9Digits(contact.name).contains(digitsOnly)) {
+                if (seen.add(key)) nameMatches.add(contact)
+            }
+        }
+        val combined = ArrayList<PhoneContact>(minOf(limit, numberMatches.size + nameMatches.size))
+        for (c in numberMatches) {
+            if (combined.size >= limit) break
+            combined.add(c)
+        }
+        for (c in nameMatches) {
+            if (combined.size >= limit) break
+            combined.add(c)
+        }
+        return combined
+    }
+
+    private fun t9Digits(text: String): String {
+        val sb = StringBuilder(text.length)
+        for (ch in text) {
+            when (ch.uppercaseChar()) {
+                'A', 'B', 'C' -> sb.append('2')
+                'D', 'E', 'F' -> sb.append('3')
+                'G', 'H', 'I' -> sb.append('4')
+                'J', 'K', 'L' -> sb.append('5')
+                'M', 'N', 'O' -> sb.append('6')
+                'P', 'Q', 'R', 'S' -> sb.append('7')
+                'T', 'U', 'V' -> sb.append('8')
+                'W', 'X', 'Y', 'Z' -> sb.append('9')
+                in '0'..'9' -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
 }
 
 class SipContactsAdapter(

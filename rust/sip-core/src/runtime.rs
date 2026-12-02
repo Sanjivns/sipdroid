@@ -136,6 +136,7 @@ impl Shared {
 
     fn queue_dtmf(&self, tone: QueuedDtmf) {
         lock(&self.dtmf).push_back(tone);
+        self.tx_notify.notify_one();
     }
 
     fn take_dtmf(&self) -> Option<QueuedDtmf> {
@@ -699,10 +700,8 @@ fn spawn_media(runtime: &Runtime, shared: Arc<Shared>, socket: Arc<UdpSocket>) {
         let ssrc: u32 = rand::thread_rng().gen();
         let mut pcm = [0i16; FRAME_SAMPLES];
         loop {
-            tokio::select! {
-                _ = rtp_shared.tx_notify.notified() => {}
-                _ = tokio::time::sleep(Duration::from_millis(FRAME_MS)) => {}
-            }
+            let wait = Duration::from_millis(FRAME_MS);
+            let _ = tokio::time::timeout(wait, rtp_shared.tx_notify.notified()).await;
             if let Some(media) = rtp_shared.media() {
                 if matches!(media.direction, Direction::SendRecv | Direction::SendOnly) {
                     let destination = media

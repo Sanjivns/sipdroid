@@ -223,13 +223,33 @@
                     android:layout_weight="1"
                     android:orientation="vertical">
 
+                <!-- Live matching contacts as user dials (number + T9) -->
+                <LinearLayout
+                    android:id="@+id/dialpad_suggestions_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_group_single"
+                    android:orientation="vertical"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/dialpad_suggestions_container"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+
                 <!-- PenguinOS/iOS number display anchored cleanly above the dialpad -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="1"
                     android:gravity="bottom|center_horizontal"
-                    android:paddingBottom="26dp"
+                    android:paddingBottom="18dp"
                     android:orientation="vertical">
 
                     <EditText

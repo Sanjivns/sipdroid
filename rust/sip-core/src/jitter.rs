@@ -13,7 +13,7 @@ pub const DEFAULT_TARGET_PACKETS: usize = 3; // 60 ms
 pub const MAX_TARGET_PACKETS: usize = 10; // 200 ms
 pub const MAX_QUEUE_PACKETS: usize = 12; // 240 ms hard cap
 
-const MAX_START_PULLS: u32 = 5;
+const MAX_START_PULLS: u32 = 8;
 const DEEP_PULLS_TO_SHRINK: u32 = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,12 +159,12 @@ impl JitterBuffer {
             };
         }
 
-        // A gap. Fade short packet loss smoothly instead of inserting harsh zero pops.
+        // A gap. Fade short packet loss smoothly; reset cleanly on long DTX gaps.
         self.missing += 1;
         self.consecutive_missing += 1;
         self.target = (self.target + 1).min(MAX_TARGET_PACKETS);
-        self.next_sequence = Some(expected.wrapping_add(1));
         if self.consecutive_missing <= 3 {
+            self.next_sequence = Some(expected.wrapping_add(1));
             for sample in &mut self.last_frame {
                 *sample = ((i32::from(*sample) * 3) / 4) as i16;
             }
@@ -174,6 +174,13 @@ impl JitterBuffer {
             }
         } else {
             self.last_frame = [0; FRAME_SAMPLES];
+            if self.queue.is_empty() && self.consecutive_missing >= 5 {
+                self.next_sequence = None;
+                self.started = false;
+                self.start_pulls = 0;
+            } else {
+                self.next_sequence = Some(expected.wrapping_add(1));
+            }
             JitterFrame::silent(JitterStatus::Missing)
         }
     }
