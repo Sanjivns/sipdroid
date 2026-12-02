@@ -210,7 +210,7 @@ class SipCallStatsDb private constructor(context: Context) :
                 COALESCE(SUM(CASE WHEN recording_path IS NOT NULL AND recording_path != '' THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(CASE WHEN duration_sec > 0 THEN 1 ELSE 0 END), 0)
             FROM $TABLE
-            WHERE started_at >= ?
+            WHERE direction = $DIR_OUTGOING AND started_at >= ?
         """.trimIndent()
         readableDatabase.rawQuery(sql, arrayOf(sinceEpochMs.toString())).use { cursor ->
             if (cursor.moveToFirst()) {
@@ -239,7 +239,7 @@ class SipCallStatsDb private constructor(context: Context) :
                 MAX(started_at) AS last_at,
                 COALESCE(SUM(CASE WHEN recording_path IS NOT NULL AND recording_path != '' THEN 1 ELSE 0 END), 0) AS rec_count
             FROM $TABLE
-            WHERE started_at >= ?
+            WHERE direction = $DIR_OUTGOING AND started_at >= ?
             GROUP BY number
             ORDER BY total_sec DESC, last_at DESC
             LIMIT ?

@@ -61,6 +61,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
     private lateinit var period30d: TextView
     private lateinit var period7d: TextView
     private lateinit var statsTotalTime: TextView
+    private lateinit var statsTotalCost: TextView
     private lateinit var statsTotalCalls: TextView
     private lateinit var statsAvgDuration: TextView
     private lateinit var statsTotalRecordings: TextView
@@ -126,6 +127,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
         period30d = findViewById(R.id.period_30d)
         period7d = findViewById(R.id.period_7d)
         statsTotalTime = findViewById(R.id.stats_total_time)
+        statsTotalCost = findViewById(R.id.stats_total_cost)
         statsTotalCalls = findViewById(R.id.stats_total_calls)
         statsAvgDuration = findViewById(R.id.stats_avg_duration)
         statsTotalRecordings = findViewById(R.id.stats_total_recordings)
@@ -298,21 +300,27 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
         statsExecutor.execute {
             val db = SipCallStatsDb.get(this)
             val summary = db.getSummary(since)
-            val numbers = db.getPerNumberStats(since, limit = 50)
+            val allNumbers = db.getPerNumberStats(since, limit = 500)
+            val numbers = allNumbers.take(50)
+            val totalCost = allNumbers.sumOf { stat ->
+                SipCallRates.costFor(stat.totalDurationSec, SipCallRates.ratePerMin(stat.number))
+            }
             val recordings = db.getRecordings(limit = 100)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                renderStats(summary, numbers, recordings)
+                renderStats(summary, totalCost, numbers, recordings)
             }
         }
     }
 
     private fun renderStats(
         summary: SipCallStatsDb.StatsSummary,
+        totalCost: Double,
         numbers: List<SipCallStatsDb.NumberStat>,
         recordings: List<SipCallStatsDb.CallRecording>,
     ) {
         statsTotalTime.text = SipCallStatsDb.formatDuration(summary.totalDurationSec)
+        statsTotalCost.text = SipCallRates.formatCost(totalCost)
         statsTotalCalls.text = summary.totalCalls.toString()
         val avgSec = if (summary.answeredCalls > 0) summary.totalDurationSec / summary.answeredCalls else 0L
         statsAvgDuration.text = SipCallStatsDb.formatDuration(avgSec)
@@ -326,6 +334,8 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
             if (index > 0) addDivider(statsNumbersContainer)
             val row = inflater.inflate(R.layout.item_number_stat, statsNumbersContainer, false)
             val label = stat.displayName.ifBlank { stat.number }
+            val rate = SipCallRates.ratePerMin(stat.number)
+            val cost = SipCallRates.costFor(stat.totalDurationSec, rate)
             val avatarBg = row.findViewById<FrameLayout>(R.id.stat_avatar_bg)
             (avatarBg.background as? GradientDrawable)?.setColor(SipRecents.avatarColor(label))
             row.findViewById<TextView>(R.id.stat_avatar_text).text = SipRecents.initial(label)
@@ -336,12 +346,18 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener {
             if (stat.displayName.isNotBlank() && stat.displayName != stat.number) {
                 parts.add(stat.number)
             }
+            parts.add(SipCallRates.formatRate(rate))
             if (stat.recordingCount > 0) {
                 parts.add("${stat.recordingCount} rec")
             }
             row.findViewById<TextView>(R.id.stat_subtitle).text = parts.joinToString(" · ")
             row.findViewById<TextView>(R.id.stat_duration).text =
                 SipCallStatsDb.formatDuration(stat.totalDurationSec)
+            val costView = row.findViewById<TextView>(R.id.stat_cost)
+            costView.text = if (rate <= 0.0) "Free" else SipCallRates.formatCost(cost)
+            costView.setTextColor(
+                getColor(if (rate <= 0.0) R.color.accent_call else R.color.text_secondary)
+            )
             val progress = row.findViewById<ProgressBar>(R.id.stat_progress)
             progress.progress = if (stat.totalDurationSec > 0L) {
                 ((stat.totalDurationSec * 1000L) / maxDuration).toInt().coerceIn(25, 1000)
