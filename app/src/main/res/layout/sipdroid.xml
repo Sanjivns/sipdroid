@@ -166,6 +166,13 @@
                 android:paddingBottom="96dp"
                 android:visibility="gone">
 
+                <!-- Legacy Sipdroid.java compile compatibility stub (unused by SipHomeActivity) -->
+                <AutoCompleteTextView
+                    android:id="@+id/txt_callee"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone" />
+
                 <!-- Full Contacts search view (toggled via keyboard icon) -->
                 <LinearLayout
                     android:id="@+id/contacts_search_panel"
