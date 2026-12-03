@@ -2,6 +2,8 @@ package org.sipdroid.sipua
 
 import android.Manifest
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -111,7 +113,11 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         setContentView(R.layout.sipdroid)
         bindViews()
         SipCallController.initialize(this)
-        adapter = SipRecentsAdapter(this) { call -> startCall(call.number, call.name.orEmpty()) }
+        adapter = SipRecentsAdapter(
+            this,
+            onCall = { call -> startCall(call.number, call.name.orEmpty()) },
+            onLongClick = { call -> showRecentMenu(call) },
+        )
         recentList.adapter = adapter
         contactsAdapter = SipContactsAdapter(this) { contact ->
             startCall(contact.number, contact.name)
@@ -140,6 +146,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
                 )
             }
         }
+        handleCallbackIntent(intent)
     }
 
     private fun needsRegistration(): Boolean {
@@ -463,6 +470,46 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         }
     }
 
+    private fun showRecentMenu(call: RecentCall) {
+        val label = call.name?.takeIf { it.isNotBlank() } ?: call.number
+        val options = arrayOf("Edit before calling", "Copy number", "Call")
+        AlertDialog.Builder(this)
+            .setTitle(label)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> prefillDialpad(call.number)
+                    1 -> copyNumber(call.number)
+                    2 -> startCall(call.number, call.name.orEmpty())
+                }
+            }
+            .show()
+    }
+
+    private fun prefillDialpad(number: String) {
+        numberDisplay.setText(number)
+        numberDisplay.setSelection(number.length)
+        updateNumberSize()
+        updateDeleteVisibility()
+        updateDialpadSuggestions()
+        selectTab(TAB_KEYPAD)
+    }
+
+    private fun copyNumber(number: String) {
+        if (number.isBlank()) return
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("number", number))
+        Toast.makeText(this, "Number copied", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Handles the missed-call notification's "Call back" action. */
+    private fun handleCallbackIntent(intent: Intent?) {
+        if (intent?.action != SipCallService.ACTION_CALLBACK) return
+        val number = intent.getStringExtra(SipCallService.EXTRA_NUMBER)?.trim().orEmpty()
+        if (number.isEmpty()) return
+        prefillDialpad(number)
+        startCall(number, "")
+    }
+
     private fun pressKey(key: View, digit: String) {
         key.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
         key.animate().scaleX(0.92f).scaleY(0.92f).setDuration(60).withEndAction {
@@ -521,9 +568,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
             val summary = db.getSummary(since)
             val allNumbers = db.getPerNumberStats(since, limit = 500)
             val numbers = allNumbers.take(50)
-            val totalCost = allNumbers.sumOf { stat ->
-                SipCallRates.costFor(stat.totalDurationSec, SipCallRates.ratePerMin(stat.number))
-            }
+            val totalCost = allNumbers.sumOf { it.totalCostBdt }
             val recordings = db.getRecordings(limit = 100)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -554,7 +599,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
             val row = inflater.inflate(R.layout.item_number_stat, statsNumbersContainer, false)
             val label = stat.displayName.ifBlank { stat.number }
             val rate = SipCallRates.ratePerMin(stat.number)
-            val cost = SipCallRates.costFor(stat.totalDurationSec, rate)
+            val cost = stat.totalCostBdt
             val avatarBg = row.findViewById<FrameLayout>(R.id.stat_avatar_bg)
             (avatarBg.background as? GradientDrawable)?.setColor(SipRecents.avatarColor(label))
             row.findViewById<TextView>(R.id.stat_avatar_text).text = SipRecents.initial(label)
@@ -573,9 +618,9 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
             row.findViewById<TextView>(R.id.stat_duration).text =
                 SipCallStatsDb.formatDuration(stat.totalDurationSec)
             val costView = row.findViewById<TextView>(R.id.stat_cost)
-            costView.text = if (rate <= 0.0) "Free" else SipCallRates.formatCost(cost)
+            costView.text = if (cost <= 0.0) "Free" else SipCallRates.formatCost(cost)
             costView.setTextColor(
-                getColor(if (rate <= 0.0) R.color.accent_call else R.color.text_secondary)
+                getColor(if (cost <= 0.0) R.color.accent_call else R.color.text_secondary)
             )
             val progress = row.findViewById<ProgressBar>(R.id.stat_progress)
             progress.progress = if (stat.totalDurationSec > 0L) {
@@ -767,6 +812,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleCallbackIntent(intent)
         if (intent.getBooleanExtra(SipAppUpdater.EXTRA_INSTALL_UPDATE, false)) {
             pendingNotificationInstall = true
             val st = SipAppUpdater.currentState()

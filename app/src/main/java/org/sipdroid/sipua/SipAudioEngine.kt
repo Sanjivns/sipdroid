@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.ToneGenerator
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
@@ -65,9 +66,14 @@ class SipAudioEngine(context: Context) {
     private var recordThread: Thread? = null
     private var trackThread: Thread? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var ringback: ToneGenerator? = null
+    private var dtmfGenerator: ToneGenerator? = null
 
     @Volatile
     private var onRouteChanged: (() -> Unit)? = null
+
+    @Volatile
+    private var onAudioFocusLost: (() -> Unit)? = null
 
     private var deviceCallbackRegistered = false
     private val knownWiredOrUsbIds = mutableSetOf<Int>()
@@ -134,6 +140,66 @@ class SipAudioEngine(context: Context) {
         onRouteChanged = listener
     }
 
+    fun setOnAudioFocusLostListener(listener: (() -> Unit)?) {
+        onAudioFocusLost = listener
+    }
+
+    /**
+     * Loops a local ringback tone for outgoing calls that get `180 Ringing`
+     * without early media. Stopped as soon as any audio arrives or the call
+     * leaves the ringing state.
+     */
+    fun startRingback() {
+        synchronized(guard) {
+            if (ringback != null) return
+            try {
+                val generator = ToneGenerator(AudioManager.STREAM_VOICE_CALL, 60)
+                generator.startTone(ToneGenerator.TONE_SUP_RINGTONE)
+                ringback = generator
+            } catch (error: Exception) {
+                log("ringback unavailable: ${error.message}")
+            }
+        }
+    }
+
+    fun stopRingback() {
+        synchronized(guard) {
+            val generator = ringback ?: return
+            ringback = null
+            try {
+                generator.stopTone()
+            } catch (_: Exception) {
+            }
+            try {
+                generator.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** Short local key tone when tapping digits on the in-call DTMF pad. */
+    fun playDtmfFeedback(digit: Char) {
+        val tone = when (digit) {
+            in '0'..'9' -> ToneGenerator.TONE_DTMF_0 + (digit - '0')
+            '*' -> ToneGenerator.TONE_DTMF_S
+            '#' -> ToneGenerator.TONE_DTMF_P
+            else -> return
+        }
+        synchronized(guard) {
+            val generator = dtmfGenerator ?: try {
+                ToneGenerator(AudioManager.STREAM_VOICE_CALL, 80).also { dtmfGenerator = it }
+            } catch (error: Exception) {
+                log("dtmf tone unavailable: ${error.message}")
+                return
+            }
+            try {
+                generator.startTone(tone, 120)
+            } catch (error: Exception) {
+                log("dtmf tone failed: ${error.message}")
+            }
+        }
+    }
+
     /** Enters communication mode and starts both directions. */
     fun start() {
         synchronized(guard) {
@@ -185,6 +251,14 @@ class SipAudioEngine(context: Context) {
             running = false
             rxRecentEnv = 0f
             txEchoGain = 1f
+            stopRingback()
+            dtmfGenerator?.let { generator ->
+                try {
+                    generator.release()
+                } catch (_: Exception) {
+                }
+            }
+            dtmfGenerator = null
             stopThreads()
             recorder.stop()
             releaseRecord()
@@ -216,6 +290,31 @@ class SipAudioEngine(context: Context) {
     }
 
     fun isBluetoothOn(): Boolean = bluetoothOn
+
+    /** Human-readable label of the audio output currently in use. */
+    fun activeRouteLabel(): String = synchronized(guard) {
+        when {
+            bluetoothOn -> "Bluetooth"
+            speakerOn -> "Speaker"
+            hasUsbOutputLocked() -> "USB-C"
+            hasWiredOutputLocked() -> "Headset"
+            else -> "Earpiece"
+        }
+    }
+
+    private fun hasUsbOutputLocked(): Boolean =
+        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.isSink &&
+                (it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
+                    it.type == AudioDeviceInfo.TYPE_USB_DEVICE)
+        }
+
+    private fun hasWiredOutputLocked(): Boolean =
+        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.isSink &&
+                (it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        }
 
     fun hasBluetoothHeadset(): Boolean = synchronized(guard) {
         hasBluetoothHeadsetLocked()
@@ -389,9 +488,18 @@ class SipAudioEngine(context: Context) {
             .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
+        val listener = AudioManager.OnAudioFocusChangeListener { change ->
+            when (change) {
+                AudioManager.AUDIOFOCUS_LOSS,
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+                -> onAudioFocusLost?.invoke()
+                else -> {}
+            }
+        }
         val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(attributes)
             .setAcceptsDelayedFocusGain(false)
+            .setOnAudioFocusChangeListener(listener)
             .build()
         audioFocusRequest = req
         audioManager.requestAudioFocus(req)

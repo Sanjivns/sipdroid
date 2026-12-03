@@ -57,6 +57,11 @@ object SipCallController : SipCallbacks {
 
     private val listeners = CopyOnWriteArrayList<Listener>()
     private val executor = Executors.newSingleThreadExecutor { Thread(it, "sip-config") }
+    private val reconnectExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "sip-reconnect")
+    }
+
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     @Volatile
     private var appContext: Context? = null
@@ -121,6 +126,20 @@ object SipCallController : SipCallbacks {
     @Volatile
     private var sessionRecordingPath: String? = null
 
+    /** True while the call is held automatically because audio focus was lost. */
+    @Volatile
+    private var autoHeldByFocus = false
+
+    /** True after the user explicitly unregistered; suppresses auto-reconnect. */
+    @Volatile
+    private var registrationStopped = false
+
+    @Volatile
+    private var tcpReconnectAttempt = 0
+
+    @Volatile
+    private var tcpReconnectPending = false
+
     fun initialize(context: Context) {
         synchronized(this) {
             if (initialized) return
@@ -134,6 +153,7 @@ object SipCallController : SipCallbacks {
                         listener.onAudioRouteChanged()
                     }
                 }
+                engine.setOnAudioFocusLostListener { onAudioFocusLost() }
             }
             SipNative.init(this)
             SipNative.setCodecPreference(codecPreference(application))
@@ -171,6 +191,8 @@ object SipCallController : SipCallbacks {
         configured = true
         registered = false
         registrationReason = "Connecting..."
+        registrationStopped = false
+        tcpReconnectPending = false
         for (listener in listeners) {
             listener.onRegistrationState(false, "Connecting...")
         }
@@ -191,6 +213,7 @@ object SipCallController : SipCallbacks {
     /** Re-registers from the saved account. Returns false when none is saved. */
     fun register(context: Context): Boolean {
         val config = loadAccount(context) ?: return false
+        tcpReconnectAttempt = 0
         configure(
             context,
             config.username,
@@ -205,6 +228,9 @@ object SipCallController : SipCallbacks {
     fun unregister() {
         SipNative.unregister()
         SipNetworkMonitor.stop()
+        registrationStopped = true
+        tcpReconnectPending = false
+        tcpReconnectAttempt = 0
         registered = false
         registrationReason = ""
         for (listener in listeners) {
@@ -241,12 +267,22 @@ object SipCallController : SipCallbacks {
     fun connectedElapsedRealtime(): Long = sessionConnectedElapsed
 
     fun setHeld(held: Boolean) {
+        autoHeldByFocus = false
         SipNative.setHeld(held)
     }
 
     fun sendDtmf(digit: Char) {
         SipNative.sendDtmf(digit)
     }
+
+    fun playDtmfFeedback(digit: Char) {
+        audio?.playDtmfFeedback(digit)
+    }
+
+    fun activeAudioRouteLabel(): String = audio?.activeRouteLabel() ?: "Earpiece"
+
+    /** 0 unknown/idle, 1 good, 2 fair, 3 poor. */
+    fun callQuality(): Int = if (initialized) SipNative.getCallQuality() else 0
 
     fun setSpeaker(on: Boolean) {
         speakerOn = on
@@ -405,10 +441,62 @@ object SipCallController : SipCallbacks {
     override fun onRegistrationState(isRegistered: Boolean, reason: String) {
         registered = isRegistered
         registrationReason = reason
+        if (isRegistered) {
+            tcpReconnectAttempt = 0
+        } else if (reason == "Connection closed" || reason == "Connection lost") {
+            // The TCP signaling socket is gone; rebuild the core with backoff.
+            scheduleTcpReconnect()
+        }
         for (listener in listeners) {
             listener.onRegistrationState(isRegistered, reason)
         }
         updateService()
+    }
+
+    /** Rebuilds a TCP account after its signaling socket drops, with backoff. */
+    private fun scheduleTcpReconnect() {
+        if (registrationStopped || tcpReconnectPending) return
+        val context = appContext ?: return
+        val account = loadAccount(context) ?: return
+        if (!account.transport.equals("tcp", ignoreCase = true)) return
+        tcpReconnectPending = true
+        val delayMs = when (tcpReconnectAttempt) {
+            0 -> 5_000L
+            1 -> 10_000L
+            2 -> 20_000L
+            3 -> 30_000L
+            else -> 60_000L
+        }
+        tcpReconnectAttempt++
+        reconnectExecutor.schedule({
+            tcpReconnectPending = false
+            if (registrationStopped || registered) return@schedule
+            val ctx = appContext ?: return@schedule
+            val saved = loadAccount(ctx) ?: return@schedule
+            configure(
+                ctx,
+                saved.username,
+                saved.password,
+                saved.server,
+                saved.port,
+                saved.transport,
+            )
+        }, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    /** Cellular/WhatsApp audio focus grab: hold the SIP call cleanly. */
+    private fun onAudioFocusLost() {
+        if (callState != STATE_ACTIVE) return
+        autoHeldByFocus = true
+        SipNative.setHeld(true)
+        val context = appContext ?: return
+        mainHandler.post {
+            android.widget.Toast.makeText(
+                context,
+                "Call placed on hold",
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
     }
 
     override fun onCallState(state: Int, uri: String, name: String, detail: String) {
@@ -416,6 +504,12 @@ object SipCallController : SipCallbacks {
         callState = state
         remoteUri = uri
         lastDetail = detail
+        // Local ringback only while an outgoing call rings before any media.
+        if (state == STATE_RINGING && !mediaActive) {
+            audio?.startRingback()
+        } else {
+            audio?.stopRingback()
+        }
         var effectiveName = name.trim()
         if (state != STATE_IDLE) {
             val cleaned = SipCallStatsDb.cleanSipNumber(uri)
@@ -529,6 +623,9 @@ object SipCallController : SipCallbacks {
                         durationSec = durationSec,
                         recordingPath = finalRecordingPath,
                     )
+                    if (finalDirection == SipCallStatsDb.DIR_MISSED) {
+                        SipCallService.notifyMissedCall(ctx, resolvedName, recordedNumber)
+                    }
                     for (listener in listeners) {
                         listener.onCallHistoryUpdated()
                     }
@@ -544,6 +641,8 @@ object SipCallController : SipCallbacks {
     override fun onMediaActive(active: Boolean, sampleRate: Int) {
         mediaActive = active
         if (active) {
+            // Any real audio (early media or answer) replaces local ringback.
+            audio?.stopRingback()
             audio?.start()
         } else {
             audio?.stop()

@@ -43,6 +43,9 @@ object SipNative {
     /** Called from the AudioTrack loop. Returns the number of samples written. */
     external fun readRxPcm(outPcm16: ShortArray, len: Int): Int
 
+    /** 0 unknown/idle, 1 good, 2 fair, 3 poor (recent RX loss). */
+    external fun getCallQuality(): Int
+
     /** Mirrors the Rust `CallState` enum. */
     object CallState {
         const val IDLE = 0

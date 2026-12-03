@@ -445,3 +445,13 @@ pub extern "system" fn Java_org_sipdroid_sipua_SipNative_readRxPcm<'local>(
     }
     written as jint
 }
+
+#[no_mangle]
+pub extern "system" fn Java_org_sipdroid_sipua_SipNative_getCallQuality<'local>(
+    _env: JNIEnv<'local>,
+    _this: JObject<'local>,
+) -> jint {
+    let mut quality = 0i32;
+    with_core(|core| quality = core.call_quality());
+    quality
+}

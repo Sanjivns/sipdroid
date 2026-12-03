@@ -3,6 +3,8 @@ package org.sipdroid.sipua
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
@@ -34,6 +36,17 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
     private lateinit var chronometer: Chronometer
     private lateinit var recordingIndicator: View
     private lateinit var recordButton: ImageButton
+    private lateinit var routeBadge: TextView
+    private lateinit var qualityBadge: View
+    private lateinit var qualityBadgeText: TextView
+
+    private val qualityHandler = Handler(Looper.getMainLooper())
+    private val qualityPoll = object : Runnable {
+        override fun run() {
+            updateQualityBadge()
+            qualityHandler.postDelayed(this, 2_000L)
+        }
+    }
 
     private var muted = false
     private var held = false
@@ -67,6 +80,9 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         chronometer = findViewById(R.id.call_chronometer)
         recordingIndicator = findViewById(R.id.recording_indicator)
         recordButton = findViewById(R.id.ctrl_record)
+        routeBadge = findViewById(R.id.route_badge)
+        qualityBadge = findViewById(R.id.quality_badge)
+        qualityBadgeText = findViewById(R.id.quality_badge_text)
         dtmfDigits.isFocusable = false
     }
 
@@ -131,6 +147,7 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         for ((id, digit) in digits) {
             findViewById<View>(id).setOnClickListener {
                 SipCallController.sendDtmf(digit[0])
+                SipCallController.playDtmfFeedback(digit[0])
                 dtmfDigits.text.append(digit)
             }
         }
@@ -197,6 +214,27 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         held = state == SipCallController.STATE_HOLD
         setToggle(findViewById(R.id.ctrl_hold), held)
         updateRecordingUi(SipCallController.isRecording())
+        updateRouteBadge()
+    }
+
+    private fun updateRouteBadge() {
+        val label = SipCallController.activeAudioRouteLabel()
+        routeBadge.text = label
+        routeBadge.visibility = if (label.isBlank()) View.GONE else View.VISIBLE
+    }
+
+    private fun updateQualityBadge() {
+        when (SipCallController.callQuality()) {
+            3 -> {
+                qualityBadgeText.text = "Poor network"
+                qualityBadge.visibility = View.VISIBLE
+            }
+            2 -> {
+                qualityBadgeText.text = "Weak network"
+                qualityBadge.visibility = View.VISIBLE
+            }
+            else -> qualityBadge.visibility = View.GONE
+        }
     }
 
     private fun updateRecordingUi(recording: Boolean) {
@@ -243,9 +281,13 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
             SipCallController.currentDisplayName(),
             SipCallController.currentDetail(),
         )
+        updateQualityBadge()
+        qualityHandler.removeCallbacks(qualityPoll)
+        qualityHandler.post(qualityPoll)
     }
 
     override fun onStop() {
+        qualityHandler.removeCallbacks(qualityPoll)
         SipCallController.removeListener(this)
         super.onStop()
     }
@@ -279,6 +321,7 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
             bluetooth = SipCallController.isBluetoothOn()
             setToggle(findViewById(R.id.ctrl_speaker), SipCallController.isSpeakerOn())
             setToggle(findViewById(R.id.ctrl_bluetooth), bluetooth)
+            updateRouteBadge()
         }
     }
 

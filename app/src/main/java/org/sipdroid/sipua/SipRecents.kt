@@ -141,6 +141,7 @@ object SipRecents {
 class SipRecentsAdapter(
     private val context: Context,
     private val onCall: (RecentCall) -> Unit,
+    private val onLongClick: (RecentCall) -> Unit = {},
 ) : BaseAdapter() {
 
     private val items = ArrayList<RecentCall>()
@@ -189,6 +190,10 @@ class SipRecentsAdapter(
         holder.avatarText.visibility = View.VISIBLE
         holder.callButton.setOnClickListener { onCall(call) }
         view.setOnClickListener { onCall(call) }
+        view.setOnLongClickListener {
+            onLongClick(call)
+            true
+        }
         return view
     }
 

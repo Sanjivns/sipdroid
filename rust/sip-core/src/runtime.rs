@@ -7,7 +7,7 @@
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -30,6 +30,8 @@ const TICK_MS: u64 = 100;
 const FRAME_MS: u64 = 20;
 const RING_SAMPLES: usize = 2048; // ~256 ms TX headroom, rounded to a power of two
 const TCP_BUFFER_LIMIT: usize = 256 * 1024;
+/// Loss is judged over roughly the last 100 RX frames (2 s at 20 ms).
+const QUALITY_WINDOW_FRAMES: u32 = 100;
 
 pub trait CoreCallbacks: Send + Sync {
     fn on_registration_state(&self, registered: bool, reason: &str);
@@ -53,6 +55,7 @@ struct ActiveMedia {
     codec: crate::codec::Codec,
     dtmf_payload_type: Option<u8>,
     direction: Direction,
+    early: bool,
     learned: Option<SocketAddr>,
 }
 
@@ -62,10 +65,117 @@ struct QueuedDtmf {
     payload_type: u8,
 }
 
+/// Re-frames non-20 ms G.711 payloads (10/30/40 ms) into 20 ms frames.
+///
+/// Carriers that packetise at other block sizes would otherwise be truncated
+/// (30/40 ms) or stretched (10 ms); here every incoming sample is kept and
+/// emitted as whole 160-sample frames with a synthetic, gap-free sequence.
+#[derive(Default)]
+struct Reframe {
+    residual: VecDeque<i16>,
+    ssrc: Option<u32>,
+    last_input: Option<u16>,
+    next_output: u16,
+}
+
+impl Reframe {
+    fn reset(&mut self) {
+        self.residual.clear();
+        self.ssrc = None;
+        self.last_input = None;
+    }
+
+    /// Aligns the output sequence with an incoming packet, dropping any
+    /// partial frame after an SSRC change or an input sequence gap.
+    fn begin(&mut self, ssrc: u32, sequence: u16) {
+        let gap = match (self.ssrc, self.last_input) {
+            (Some(prev_ssrc), Some(prev_seq)) => {
+                prev_ssrc != ssrc || sequence != prev_seq.wrapping_add(1)
+            }
+            _ => true,
+        };
+        if gap {
+            self.residual.clear();
+            self.ssrc = Some(ssrc);
+            self.next_output = sequence;
+        }
+        self.last_input = Some(sequence);
+    }
+
+    fn push(&mut self, samples: &[i16]) {
+        self.residual.extend(samples.iter().copied());
+    }
+
+    fn next_frame(&mut self) -> Option<(u16, [i16; FRAME_SAMPLES])> {
+        if self.residual.len() < FRAME_SAMPLES {
+            return None;
+        }
+        let mut frame = [0i16; FRAME_SAMPLES];
+        for slot in &mut frame {
+            *slot = self.residual.pop_front().unwrap_or(0);
+        }
+        let sequence = self.next_output;
+        self.next_output = self.next_output.wrapping_add(1);
+        Some((sequence, frame))
+    }
+}
+
+/// Fixed-window packet-loss meter; only the RTP receive task touches it.
+struct QualityWindow {
+    last_sequence: Option<u16>,
+    frames: u32,
+    lost: u32,
+    level: i32,
+}
+
+impl QualityWindow {
+    fn new() -> Self {
+        Self {
+            last_sequence: None,
+            frames: 0,
+            lost: 0,
+            level: 0,
+        }
+    }
+
+    fn record(&mut self, sequence: u16) {
+        match self.last_sequence {
+            Some(prev) => {
+                let gap = sequence.wrapping_sub(prev.wrapping_add(1)) as i16;
+                if gap > 0 {
+                    self.lost += gap as u32;
+                    self.frames += 1 + gap as u32;
+                } else {
+                    self.frames += 1;
+                }
+            }
+            None => self.frames += 1,
+        }
+        self.last_sequence = Some(sequence);
+        if self.frames >= QUALITY_WINDOW_FRAMES {
+            let pct = self.lost * 100 / self.frames;
+            self.level = if pct < 2 {
+                1
+            } else if pct <= 6 {
+                2
+            } else {
+                3
+            };
+            self.frames = 0;
+            self.lost = 0;
+        }
+    }
+
+    fn level(&self) -> i32 {
+        self.level
+    }
+}
+
 struct Shared {
     media: Mutex<Option<ActiveMedia>>,
     jitter: Mutex<JitterBuffer>,
     dtmf: Mutex<VecDeque<QueuedDtmf>>,
+    reframe: Mutex<Reframe>,
     tx: PcmRing,
     tx_notify: Notify,
     muted: AtomicBool,
@@ -74,6 +184,8 @@ struct Shared {
     rx_bad_pt: AtomicU64,
     rx_bad_src: AtomicU64,
     rx_last_bytes: AtomicUsize,
+    /// 0 unknown/idle, 1 good, 2 fair, 3 poor.
+    quality: AtomicI32,
 }
 
 impl Shared {
@@ -82,6 +194,7 @@ impl Shared {
             media: Mutex::new(None),
             jitter: Mutex::new(JitterBuffer::new()),
             dtmf: Mutex::new(VecDeque::new()),
+            reframe: Mutex::new(Reframe::default()),
             tx: PcmRing::new(RING_SAMPLES),
             tx_notify: Notify::new(),
             muted: AtomicBool::new(false),
@@ -90,6 +203,7 @@ impl Shared {
             rx_bad_pt: AtomicU64::new(0),
             rx_bad_src: AtomicU64::new(0),
             rx_last_bytes: AtomicUsize::new(0),
+            quality: AtomicI32::new(0),
         }
     }
 
@@ -130,29 +244,37 @@ impl Shared {
     fn set_media(&self, media: ActiveMedia) {
         let mut slot = lock(&self.media);
         let reset = match slot.as_ref() {
-            Some(old) => old.endpoint != media.endpoint || old.codec != media.codec,
+            Some(old) => {
+                old.endpoint != media.endpoint
+                    || old.codec != media.codec
+                    // 183 early media -> 200 OK: an SBC may switch its source
+                    // UDP port on answer even when the SDP endpoint is the
+                    // same, so re-learn the source.
+                    || (old.early && !media.early)
+            }
             None => true,
         };
-        if reset {
-            slot.take();
-        } else {
+        if !reset {
             let learned = slot.as_ref().and_then(|old| old.learned);
             let mut media = media;
             media.learned = learned;
             *slot = Some(media);
             return;
         }
+        slot.take();
         *slot = Some(media);
         drop(slot);
-        if reset {
-            lock(&self.jitter).reset();
-            self.reset_stats();
-        }
+        lock(&self.jitter).reset();
+        lock(&self.reframe).reset();
+        self.quality.store(0, Ordering::Relaxed);
+        self.reset_stats();
     }
 
     fn clear_media(&self) {
         let prev = lock(&self.media).take();
         lock(&self.dtmf).clear();
+        lock(&self.reframe).reset();
+        self.quality.store(0, Ordering::Relaxed);
         self.tx.discard();
         if let Some(media) = prev {
             let rx = self.rx_packets.load(Ordering::Relaxed);
@@ -388,6 +510,11 @@ impl NativeCore {
 
     pub fn has_active_call(&self) -> bool {
         lock(&self.engine).call_state() != crate::engine::CallState::Idle
+    }
+
+    /// 0 unknown/idle, 1 good, 2 fair, 3 poor; updated by the RTP task.
+    pub fn call_quality(&self) -> i32 {
+        self.shared.quality.load(Ordering::Relaxed)
     }
 
     fn now(&self) -> u64 {
@@ -815,6 +942,7 @@ fn spawn_rtp(runtime: &Runtime, socket: Arc<UdpSocket>, shared: Arc<Shared>) {
     let receive_socket = Arc::clone(&socket);
     runtime.spawn(async move {
         let mut buffer = [0u8; 2048];
+        let mut quality = QualityWindow::new();
         loop {
             match receive_socket.recv_from(&mut buffer).await {
                 Ok((length, source)) => {
@@ -841,17 +969,51 @@ fn spawn_rtp(runtime: &Runtime, socket: Arc<UdpSocket>, shared: Arc<Shared>) {
                     shared.latch_source(source);
                     let payload_len = packet.payload.len();
                     shared.rx_last_bytes.store(payload_len, Ordering::Relaxed);
-                    let mut samples = [0i16; FRAME_SAMPLES];
-                    let decoded = media.codec.decode(&packet.payload, &mut samples);
-                    if decoded == 0 {
-                        continue;
+                    if payload_len == FRAME_SAMPLES {
+                        // Zero-allocation fast path for the usual 20 ms block.
+                        let mut samples = [0i16; FRAME_SAMPLES];
+                        let decoded = media.codec.decode(&packet.payload, &mut samples);
+                        if decoded == 0 {
+                            continue;
+                        }
+                        if decoded < FRAME_SAMPLES {
+                            samples[decoded..].fill(0);
+                        }
+                        // A 20 ms packet ends any partial re-framing left by a
+                        // previous 10/30/40 ms block size.
+                        let mut reframe = lock(&shared.reframe);
+                        if reframe.ssrc.is_some() {
+                            reframe.reset();
+                        }
+                        drop(reframe);
+                        lock(&shared.jitter).push_packet(packet.ssrc, packet.sequence, samples);
+                    } else {
+                        // 10/30/40 ms block sizes are re-framed into 20 ms
+                        // frames instead of being truncated or stretched.
+                        let mut decoded = vec![0i16; payload_len];
+                        let decoded_len = media.codec.decode(&packet.payload, &mut decoded);
+                        if decoded_len == 0 {
+                            continue;
+                        }
+                        let mut frames: Vec<(u16, [i16; FRAME_SAMPLES])> = Vec::new();
+                        {
+                            let mut reframe = lock(&shared.reframe);
+                            reframe.begin(packet.ssrc, packet.sequence);
+                            reframe.push(&decoded[..decoded_len]);
+                            while let Some(frame) = reframe.next_frame() {
+                                frames.push(frame);
+                            }
+                        }
+                        if frames.is_empty() {
+                            continue;
+                        }
+                        let mut jitter = lock(&shared.jitter);
+                        for (sequence, samples) in frames {
+                            jitter.push_packet(packet.ssrc, sequence, samples);
+                        }
                     }
-                    if decoded < FRAME_SAMPLES {
-                        samples[decoded..].fill(0);
-                    }
-                    let mut jitter = lock(&shared.jitter);
-                    jitter.push_packet(packet.ssrc, packet.sequence, samples);
-                    drop(jitter);
+                    quality.record(packet.sequence);
+                    shared.quality.store(quality.level(), Ordering::Relaxed);
                     let rx = shared.rx_packets.fetch_add(1, Ordering::Relaxed) + 1;
                     if rx == 1 || (rx - 1) / 250 < rx / 250 {
                         shared.log_stats("live", packet.payload_type);
@@ -896,13 +1058,14 @@ fn emit_actions(
                 direction,
                 dtmf_payload_type,
                 sample_rate,
-                ..
+                early,
             } => {
                 shared.set_media(ActiveMedia {
                     endpoint: remote,
                     codec,
                     dtmf_payload_type,
                     direction,
+                    early,
                     learned: None,
                 });
                 callbacks.on_media_active(true, sample_rate);
@@ -985,5 +1148,113 @@ mod tests {
             "example.com"
         );
         assert!(normalize_server("bad server").is_err());
+    }
+
+    #[test]
+    fn reframes_ten_millisecond_payloads_into_one_frame() {
+        let mut reframe = Reframe::default();
+        reframe.begin(1, 100);
+        reframe.push(&[1i16; 80]);
+        assert!(reframe.next_frame().is_none());
+        assert_eq!(reframe.residual.len(), 80);
+        reframe.begin(1, 101);
+        reframe.push(&[2i16; 80]);
+        let (sequence, frame) = reframe.next_frame().expect("one frame");
+        assert_eq!(sequence, 100);
+        assert_eq!(frame[0], 1);
+        assert_eq!(frame[FRAME_SAMPLES - 1], 2);
+    }
+
+    #[test]
+    fn keeps_twenty_millisecond_payloads_whole() {
+        let mut reframe = Reframe::default();
+        reframe.begin(7, 42);
+        reframe.push(&[9i16; FRAME_SAMPLES]);
+        let (sequence, frame) = reframe.next_frame().expect("one frame");
+        assert_eq!(sequence, 42);
+        assert!(frame.iter().all(|sample| *sample == 9));
+        assert!(reframe.next_frame().is_none());
+    }
+
+    #[test]
+    fn splits_thirty_millisecond_payloads_without_dropping_samples() {
+        let mut reframe = Reframe::default();
+        reframe.begin(1, 10);
+        reframe.push(&[1i16; 240]);
+        let (first_sequence, first) = reframe.next_frame().expect("first frame");
+        assert_eq!(first_sequence, 10);
+        assert_eq!(first[0], 1);
+        assert!(reframe.next_frame().is_none());
+        assert_eq!(reframe.residual.len(), 80);
+
+        reframe.begin(1, 11);
+        reframe.push(&[2i16; 240]);
+        let (second_sequence, second) = reframe.next_frame().expect("second frame");
+        let (third_sequence, third) = reframe.next_frame().expect("third frame");
+        assert_eq!(second_sequence, 11);
+        assert_eq!(third_sequence, 12);
+        assert_eq!(second[0], 1);
+        assert_eq!(second[FRAME_SAMPLES - 1], 2);
+        assert!(third.iter().all(|sample| *sample == 2));
+    }
+
+    #[test]
+    fn reframe_drops_partial_frames_on_gap_and_ssrc_change() {
+        let mut reframe = Reframe::default();
+        reframe.begin(1, 10);
+        reframe.push(&[1i16; 80]);
+        reframe.begin(1, 20);
+        assert!(reframe.residual.is_empty());
+        reframe.push(&[2i16; FRAME_SAMPLES]);
+        assert_eq!(reframe.next_frame().expect("frame").0, 20);
+
+        let mut reframe = Reframe::default();
+        reframe.begin(1, 5);
+        reframe.push(&[3i16; FRAME_SAMPLES]);
+        reframe.begin(2, 6);
+        assert!(reframe.residual.is_empty());
+        reframe.push(&[4i16; FRAME_SAMPLES]);
+        assert_eq!(reframe.next_frame().expect("frame").0, 6);
+    }
+
+    #[test]
+    fn early_to_confirmed_media_relearns_the_rtp_source() {
+        let shared = Shared::new();
+        let endpoint = RtpEndpoint {
+            ip: "198.51.100.5".parse().unwrap(),
+            port: 5000,
+        };
+        let media = |early| ActiveMedia {
+            endpoint,
+            codec: crate::codec::Codec::Pcma,
+            dtmf_payload_type: None,
+            direction: Direction::SendRecv,
+            early,
+            learned: None,
+        };
+        let source: SocketAddr = "203.0.113.9:62000".parse().unwrap();
+        shared.set_media(media(true));
+        shared.latch_source(source);
+        assert_eq!(shared.media().unwrap().learned, Some(source));
+
+        // The SDP endpoint is unchanged, but the call is now confirmed: drop
+        // the learned source so an answer-time port switch is accepted.
+        shared.set_media(media(false));
+        assert_eq!(shared.media().unwrap().learned, None);
+    }
+
+    #[test]
+    fn quality_window_grades_recent_loss() {
+        let mut clean = QualityWindow::new();
+        for sequence in 0..QUALITY_WINDOW_FRAMES as u16 {
+            clean.record(sequence);
+        }
+        assert_eq!(clean.level(), 1);
+
+        let mut lossy = QualityWindow::new();
+        for step in 0..QUALITY_WINDOW_FRAMES as u16 {
+            lossy.record(step.wrapping_mul(2));
+        }
+        assert_eq!(lossy.level(), 3);
     }
 }

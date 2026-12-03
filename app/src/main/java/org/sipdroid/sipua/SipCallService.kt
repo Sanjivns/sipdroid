@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Person
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -29,6 +30,11 @@ class SipCallService : Service() {
         const val CHANNEL_STATUS = "sip_status"
         const val CHANNEL_INCOMING = "sip_incoming_call"
         const val CHANNEL_ONGOING = "sip_ongoing_call"
+        const val CHANNEL_MISSED = "sip_missed_calls"
+
+        /** Consumed by [SipHomeActivity] to pre-fill and place a callback. */
+        const val ACTION_CALLBACK = "org.sipdroid.sipua.action.CALLBACK"
+        const val EXTRA_NUMBER = "callback_number"
 
         private const val ACTION_STATUS = "org.sipdroid.sipua.action.STATUS"
         private const val ACTION_CALL = "org.sipdroid.sipua.action.CALL"
@@ -39,6 +45,7 @@ class SipCallService : Service() {
 
         private const val NOTIFICATION_STATUS = 1
         private const val NOTIFICATION_CALL = 2
+        private const val NOTIFICATION_MISSED = 3
 
         fun startStatus(context: Context) {
             start(context, Intent(context, SipCallService::class.java).setAction(ACTION_STATUS))
@@ -55,6 +62,96 @@ class SipCallService : Service() {
         fun stop(context: Context) {
             context.stopService(Intent(context, SipCallService::class.java))
         }
+
+        /**
+         * Posts a "Missed call" notification with a Call back action. Runs
+         * independently of the foreground service so it survives the service
+         * being stopped when the call ends.
+         */
+        @Suppress("DEPRECATION")
+        fun notifyMissedCall(context: Context, caller: String, number: String) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(missedChannel(context))
+            }
+            val display = caller.ifBlank {
+                number.ifBlank { context.getString(R.string.app_name) }
+            }
+            val builder = builder(context, CHANNEL_MISSED)
+                .setSmallIcon(R.drawable.stat_sys_phone_call)
+                .setContentTitle("Missed call")
+                .setContentText(display)
+                .setAutoCancel(true)
+                .setCategory(Notification.CATEGORY_MISSED_CALL)
+                .setContentIntent(openHome(context))
+            if (number.isNotBlank()) {
+                builder.addAction(0, "Call back", callbackIntent(context, number))
+            }
+            manager.notify(NOTIFICATION_MISSED, builder.build())
+        }
+
+        private fun callbackIntent(context: Context, number: String): PendingIntent {
+            val intent = Intent(context, SipHomeActivity::class.java)
+                .setAction(ACTION_CALLBACK)
+                .putExtra(EXTRA_NUMBER, number)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            return PendingIntent.getActivity(
+                context,
+                ACTION_CALLBACK.hashCode(),
+                intent,
+                pendingFlags(),
+            )
+        }
+
+        private fun missedChannel(context: Context): NotificationChannel =
+            NotificationChannel(
+                CHANNEL_MISSED,
+                "Missed calls",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "Missed incoming calls"
+                setShowBadge(true)
+            }
+
+        private fun builder(context: Context, channel: String): Notification.Builder =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, channel)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context)
+            }
+
+        private fun openHome(context: Context): PendingIntent {
+            val intent = Intent(context, SipHomeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            return PendingIntent.getActivity(context, 0, intent, pendingFlags())
+        }
+
+        private fun openInCall(context: Context): PendingIntent {
+            val intent = Intent(context, SipInCallActivity::class.java)
+                .setAction("org.sipdroid.sipua.action.INCOMING_CALL")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return PendingIntent.getActivity(context, 1, intent, pendingFlags())
+        }
+
+        private fun serviceIntent(context: Context, action: String): PendingIntent {
+            val intent = Intent(context, SipCallService::class.java).setAction(action)
+            return PendingIntent.getService(context, action.hashCode(), intent, pendingFlags())
+        }
+
+        private fun pendingFlags(): Int =
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PendingIntent.FLAG_IMMUTABLE
+                } else {
+                    0
+                }
 
         private fun start(context: Context, intent: Intent) {
             try {
@@ -220,74 +317,70 @@ class SipCallService : Service() {
         manager.createNotificationChannel(status)
         manager.createNotificationChannel(incoming)
         manager.createNotificationChannel(ongoing)
+        manager.createNotificationChannel(missedChannel(this))
     }
 
     private fun statusNotification(): Notification {
-        val builder = builder(CHANNEL_STATUS)
+        val builder = builder(this, CHANNEL_STATUS)
             .setSmallIcon(R.drawable.stat_sys_phone_call)
             .setContentTitle(getString(R.string.app_name))
             .setContentText("Registered")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
-            .setContentIntent(openHome())
+            .setContentIntent(openHome(this))
         return builder.build()
     }
 
     private fun callNotification(caller: String, incoming: Boolean): Notification {
-        val builder = builder(if (incoming) CHANNEL_INCOMING else CHANNEL_ONGOING)
+        val displayCaller = caller.ifEmpty { getString(R.string.app_name) }
+        val builder = builder(this, if (incoming) CHANNEL_INCOMING else CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.stat_sys_phone_call)
-            .setContentTitle(if (incoming) "Incoming call" else "Call in progress")
-            .setContentText(caller.ifEmpty { getString(R.string.app_name) })
             .setOngoing(true)
             .setOnlyAlertOnce(!incoming)
-            .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setContentIntent(openInCall())
-        if (incoming) {
-            @Suppress("DEPRECATION")
-            builder.setPriority(Notification.PRIORITY_HIGH)
-            builder.setFullScreenIntent(openInCall(), true)
-            @Suppress("DEPRECATION")
-            builder.addAction(0, "Answer", serviceIntent(ACTION_ANSWER))
-            @Suppress("DEPRECATION")
-            builder.addAction(0, "Decline", serviceIntent(ACTION_HANGUP))
+            .setContentIntent(openInCall(this))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val person = Person.Builder().setName(displayCaller).setImportant(true).build()
+            val style = if (incoming) {
+                Notification.CallStyle.forIncomingCall(
+                    person,
+                    serviceIntent(this, ACTION_HANGUP),
+                    serviceIntent(this, ACTION_ANSWER),
+                )
+            } else {
+                Notification.CallStyle.forOngoingCall(
+                    person,
+                    serviceIntent(this, ACTION_HANGUP),
+                )
+            }
+            builder.setStyle(style).setCategory(Notification.CATEGORY_CALL)
+            if (incoming) {
+                builder.setFullScreenIntent(openInCall(this), true)
+            } else {
+                builder.setUsesChronometer(true)
+                builder.setWhen(System.currentTimeMillis())
+            }
         } else {
-            @Suppress("DEPRECATION")
-            builder.addAction(0, "Hang up", serviceIntent(ACTION_HANGUP))
+            builder
+                .setContentTitle(if (incoming) "Incoming call" else "Call in progress")
+                .setContentText(displayCaller)
+                .setCategory(Notification.CATEGORY_CALL)
+            if (incoming) {
+                @Suppress("DEPRECATION")
+                builder.setPriority(Notification.PRIORITY_HIGH)
+                builder.setFullScreenIntent(openInCall(this), true)
+                @Suppress("DEPRECATION")
+                builder.addAction(0, "Answer", serviceIntent(this, ACTION_ANSWER))
+                @Suppress("DEPRECATION")
+                builder.addAction(0, "Decline", serviceIntent(this, ACTION_HANGUP))
+            } else {
+                @Suppress("DEPRECATION")
+                builder.addAction(0, "Hang up", serviceIntent(this, ACTION_HANGUP))
+            }
         }
         return builder.build()
     }
-
-    private fun builder(channel: String): Notification.Builder =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, channel)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-
-    private fun openHome(): PendingIntent {
-        val intent = Intent(this, SipHomeActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        return PendingIntent.getActivity(this, 0, intent, pendingFlags())
-    }
-
-    private fun openInCall(): PendingIntent {
-        val intent = Intent(this, SipInCallActivity::class.java)
-            .setAction("org.sipdroid.sipua.action.INCOMING_CALL")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return PendingIntent.getActivity(this, 1, intent, pendingFlags())
-    }
-
-    private fun serviceIntent(action: String): PendingIntent {
-        val intent = Intent(this, SipCallService::class.java).setAction(action)
-        return PendingIntent.getService(this, action.hashCode(), intent, pendingFlags())
-    }
-
-    private fun pendingFlags(): Int =
-        PendingIntent.FLAG_UPDATE_CURRENT or
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
 
     private fun ringtoneAttributes(): AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)

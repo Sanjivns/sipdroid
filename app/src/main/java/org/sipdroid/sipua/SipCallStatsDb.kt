@@ -32,6 +32,8 @@ class SipCallStatsDb private constructor(context: Context) :
         val callCount: Int,
         val lastCallAt: Long,
         val recordingCount: Int,
+        /** Cost of this row's own duration at its own raw number's rate. */
+        val totalCostBdt: Double,
     )
 
     data class CallRecording(
@@ -289,13 +291,22 @@ class SipCallStatsDb private constructor(context: Context) :
         """.trimIndent()
         readableDatabase.rawQuery(sql, arrayOf(sinceEpochMs.toString())).use { cursor ->
             while (cursor.moveToNext()) {
+                val number = cursor.getString(0)
+                val totalSec = cursor.getLong(2)
+                // Rate the row against its own raw number before canonical
+                // merging, so differently-rated prefixes cannot bleed into
+                // each other's cost.
                 val stat = NumberStat(
-                    number = cursor.getString(0),
+                    number = number,
                     displayName = cursor.getString(1).orEmpty(),
-                    totalDurationSec = cursor.getLong(2),
+                    totalDurationSec = totalSec,
                     callCount = cursor.getInt(3),
                     lastCallAt = cursor.getLong(4),
                     recordingCount = cursor.getInt(5),
+                    totalCostBdt = SipCallRates.costFor(
+                        totalSec,
+                        SipCallRates.ratePerMin(number),
+                    ),
                 )
                 val key = canonicalNumberKey(stat.number).ifEmpty { stat.number }
                 val existing = merged[key]
@@ -322,6 +333,7 @@ class SipCallStatsDb private constructor(context: Context) :
             callCount = first.callCount + second.callCount,
             lastCallAt = maxOf(first.lastCallAt, second.lastCallAt),
             recordingCount = first.recordingCount + second.recordingCount,
+            totalCostBdt = first.totalCostBdt + second.totalCostBdt,
         )
     }
 
