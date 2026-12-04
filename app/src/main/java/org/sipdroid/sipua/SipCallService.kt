@@ -184,6 +184,7 @@ class SipCallService : Service() {
 
     override fun onDestroy() {
         releaseCallWakeLock()
+        SipCallController.onServiceDestroyed()
         super.onDestroy()
     }
 

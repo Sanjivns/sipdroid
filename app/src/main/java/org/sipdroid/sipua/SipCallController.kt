@@ -146,6 +146,19 @@ object SipCallController : SipCallbacks {
     private var tcpReconnectPending = false
 
     @Volatile
+    private var networkRetryPending = false
+
+    @Volatile
+    private var networkRetryAttempt = 0
+
+    /** 0 stopped, 1 status, 2 incoming call, 3 active/ringing call. */
+    @Volatile
+    private var lastServiceMode = 0
+
+    @Volatile
+    private var lastServiceCaller = ""
+
+    @Volatile
     private var lastConfigureSignature: String? = null
 
     @Volatile
@@ -269,6 +282,8 @@ object SipCallController : SipCallbacks {
         registrationStopped = true
         tcpReconnectPending = false
         tcpReconnectAttempt = 0
+        networkRetryPending = false
+        networkRetryAttempt = 0
         registered = false
         registrationReason = ""
         for (listener in listeners) {
@@ -370,6 +385,7 @@ object SipCallController : SipCallbacks {
      */
     fun onNetworkLost() {
         if (!configured) return
+        networkRetryAttempt = 0
         if (registered || registrationReason != "No network") {
             registered = false
             registrationReason = "No network"
@@ -380,8 +396,11 @@ object SipCallController : SipCallbacks {
         updateService()
     }
 
+    @Synchronized
     fun refreshCallService() {
         if (callState != STATE_IDLE) {
+            // Force one re-dispatch even when the mode/caller are unchanged.
+            lastServiceMode = 0
             updateService()
         }
     }
@@ -520,9 +539,18 @@ object SipCallController : SipCallbacks {
         registrationReason = reason
         if (isRegistered) {
             tcpReconnectAttempt = 0
-        } else if (reason == "Connection closed" || reason == "Connection lost") {
-            // The TCP signaling socket is gone; rebuild the core with backoff.
-            scheduleTcpReconnect()
+            networkRetryAttempt = 0
+        } else {
+            if (!registrationStopped &&
+                (reason.contains("unreachable", ignoreCase = true) ||
+                    reason.contains("probe connect", ignoreCase = true))
+            ) {
+                scheduleNetworkRetry()
+            }
+            if (reason == "Connection closed" || reason == "Connection lost") {
+                // The TCP signaling socket is gone; rebuild the core with backoff.
+                scheduleTcpReconnect()
+            }
         }
         for (listener in listeners) {
             listener.onRegistrationState(isRegistered, reason)
@@ -542,6 +570,49 @@ object SipCallController : SipCallbacks {
             text.contains("connection lost") ||
             text.contains("lookup") ||
             text.contains("tcp connect")
+    }
+
+    /**
+     * Android often reports `onAvailable` a moment before the route is usable,
+     * so a probe can fail with "Network is unreachable". Retry with backoff
+     * instead of leaving the account offline until a manual reconnect.
+     */
+    private fun scheduleNetworkRetry() {
+        if (registrationStopped || networkRetryPending || networkRetryAttempt >= 5) return
+        val delayMs = when (networkRetryAttempt) {
+            0 -> 2_000L
+            1 -> 5_000L
+            2 -> 10_000L
+            else -> 20_000L
+        }
+        networkRetryPending = true
+        networkRetryAttempt++
+        reconnectExecutor.schedule({
+            networkRetryPending = false
+            if (registrationStopped || registered) return@schedule
+            val context = appContext ?: return@schedule
+            if (!SipNetworkMonitor.hasValidatedInternet()) {
+                scheduleNetworkRetry()
+                return@schedule
+            }
+            Log.i(
+                "SipCallController",
+                "network retry: connectivity restored (attempt $networkRetryAttempt)",
+            )
+            if (configured) {
+                onNetworkChanged()
+            } else {
+                val saved = loadAccount(context) ?: return@schedule
+                configure(
+                    context,
+                    saved.username,
+                    saved.password,
+                    saved.server,
+                    saved.port,
+                    saved.transport,
+                )
+            }
+        }, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     /** Rebuilds a TCP account after its signaling socket drops, with backoff. */
@@ -747,16 +818,32 @@ object SipCallController : SipCallbacks {
         }
     }
 
+    /** Resets the cached service state after Android destroys the service. */
+    @Synchronized
+    internal fun onServiceDestroyed() {
+        lastServiceMode = 0
+        lastServiceCaller = ""
+    }
+
+    @Synchronized
     private fun updateService() {
         val context = appContext ?: return
+        val caller = displayName.ifBlank { SipCallStatsDb.cleanSipNumber(remoteUri) }
+        val mode = when {
+            callState == STATE_INCOMING -> 2
+            callState != STATE_IDLE -> 3
+            registered && statusNotificationsEnabled(context) -> 1
+            else -> 0
+        }
+        val targetCaller = if (mode == 2 || mode == 3) caller else ""
+        // REGISTER refreshes and media callbacks fire often; restarting the
+        // same notification resets the call chronometer, so skip no-ops.
+        if (mode == lastServiceMode && targetCaller == lastServiceCaller) return
         try {
-            when {
-                callState != STATE_IDLE -> SipCallService.startCall(
-                    context,
-                    displayName.ifBlank { SipCallStatsDb.cleanSipNumber(remoteUri) },
-                    callState == STATE_INCOMING,
-                )
-                registered && statusNotificationsEnabled(context) -> {
+            when (mode) {
+                3 -> SipCallService.startCall(context, targetCaller, incoming = false)
+                2 -> SipCallService.startCall(context, targetCaller, incoming = true)
+                1 -> {
                     Log.i("SipCallController", "starting background service for incoming calls")
                     SipCallService.startStatus(context)
                 }
@@ -770,6 +857,8 @@ object SipCallController : SipCallbacks {
                     SipCallService.stop(context)
                 }
             }
+            lastServiceMode = mode
+            lastServiceCaller = targetCaller
         } catch (error: Exception) {
             Log.w("SipCallController", "foreground service update failed: ${error.message}")
         }

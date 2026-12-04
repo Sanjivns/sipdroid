@@ -48,13 +48,18 @@ object SipNetworkMonitor {
                 as? ConnectivityManager ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                val previous = activeNetwork
+                activeNetwork = network
                 if (!seenInitial) {
                     seenInitial = true
-                    activeNetwork = network
+                    // An offline launch may have failed before this callback;
+                    // register as soon as connectivity appears.
+                    if (!SipCallController.isRegistered()) {
+                        schedule()
+                    }
                     return
                 }
-                if (activeNetwork != network) {
-                    activeNetwork = network
+                if (previous != network) {
                     schedule()
                 }
             }
@@ -112,7 +117,7 @@ object SipNetworkMonitor {
     }
 
     /** True when the system still has a usable default data network. */
-    private fun hasValidatedInternet(): Boolean {
+    fun hasValidatedInternet(): Boolean {
         val connectivity = manager ?: return false
         val current = connectivity.activeNetwork ?: return false
         val capabilities = connectivity.getNetworkCapabilities(current) ?: return false
