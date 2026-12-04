@@ -1,6 +1,6 @@
 use sip_core::engine::{AccountConfig, CallState, EngineAction, SipEngine, Transport};
 use sip_core::sip::{with_tag, Method, SipMessage};
-use sip_core::{Codec, DtmfTone, Sdp};
+use sip_core::{stun, Codec, DtmfTone, Sdp};
 use std::net::SocketAddr;
 
 const REGISTRAR: &str = "203.0.113.1:5060";
@@ -192,6 +192,10 @@ fn register_401_200_refreshes_behind_nat() {
     assert_eq!(first.method(), Some(&Method::Register));
     assert!(first.header("Via").unwrap().contains(";rport;"));
     assert_eq!(first.header("Expires"), Some("600"));
+    assert_eq!(
+        first.header("Allow"),
+        Some("INVITE, ACK, CANCEL, BYE, OPTIONS")
+    );
     assert!(first
         .header("Contact")
         .unwrap()
@@ -289,6 +293,57 @@ fn stun_nat_contact_is_used_in_via_and_contact() {
         .unwrap()
         .contains("sip:alice@203.0.113.9:62000"));
     assert!(refresh.top_via().unwrap().contains("203.0.113.9:62000"));
+}
+
+#[test]
+fn register_uses_local_contact_without_stun_and_refreshes_ninety_seconds() {
+    let mut engine = engine();
+    let actions = engine.register(0);
+    let first = first_send(&actions);
+    assert_eq!(first.method(), Some(&Method::Register));
+    // No STUN mapping: keep the private LAN address in Contact and Via so the
+    // server's own NAT traversal routes INVITEs back to the REGISTER source.
+    assert!(
+        first
+            .header("Contact")
+            .unwrap()
+            .contains("sip:alice@192.168.1.10:5060"),
+        "Contact={:?}",
+        first.header("Contact"),
+    );
+    assert!(first.top_via().unwrap().contains("192.168.1.10:5060"));
+    assert_eq!(
+        first.header("Allow"),
+        Some("INVITE, ACK, CANCEL, BYE, OPTIONS")
+    );
+
+    let success = response(&first, 200, "OK", None, None, &[("Expires", "600")]);
+    engine.handle_message(success, REGISTRAR.parse().unwrap(), 100);
+    assert!(sends(&engine.tick(90_099)).is_empty());
+    let refresh = first_send(&engine.tick(90_100));
+    assert_eq!(refresh.method(), Some(&Method::Register));
+    assert!(refresh
+        .header("Contact")
+        .unwrap()
+        .contains("sip:alice@192.168.1.10:5060"));
+}
+
+#[test]
+fn stun_cone_mapping_rejects_symmetric_and_accepts_cone() {
+    let local: SocketAddr = "192.168.0.110:49409".parse().unwrap();
+    let cone: SocketAddr = "203.0.113.9:49409".parse().unwrap();
+    let symmetric_a: SocketAddr = "203.0.113.9:28551".parse().unwrap();
+    let symmetric_b: SocketAddr = "203.0.113.9:31117".parse().unwrap();
+
+    assert_eq!(
+        stun::cone_mapping(local, &[Some(cone), Some(cone)]),
+        Some(cone)
+    );
+    assert_eq!(
+        stun::cone_mapping(local, &[Some(symmetric_a), Some(symmetric_b)]),
+        None
+    );
+    assert_eq!(stun::cone_mapping(local, &[Some(symmetric_a), None]), None);
 }
 
 #[test]

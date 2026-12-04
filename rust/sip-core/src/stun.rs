@@ -127,6 +127,20 @@ fn decode_address(
     }
 }
 
+/// Returns the shared mapping when every responding STUN server saw the same
+/// port-preserving (cone) mapping, or `None` for symmetric/port-translating NAT.
+pub fn cone_mapping(local: SocketAddr, mapped: &[Option<SocketAddr>]) -> Option<SocketAddr> {
+    let mut answers = mapped.iter().flatten();
+    let first = *answers.next()?;
+    if answers.any(|addr| addr.port() != first.port()) {
+        return None;
+    }
+    if first.port() != local.port() {
+        return None;
+    }
+    Some(first)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,5 +220,26 @@ mod tests {
     #[test]
     fn rejects_a_truncated_header() {
         assert!(parse_response(&[0u8; 12], &TRANSACTION).is_none());
+    }
+
+    #[test]
+    fn accepts_port_preserving_cone_mappings() {
+        let local: SocketAddr = "192.168.0.110:49409".parse().unwrap();
+        let public: SocketAddr = "203.0.113.9:49409".parse().unwrap();
+        assert_eq!(
+            cone_mapping(local, &[Some(public), Some(public)]),
+            Some(public)
+        );
+    }
+
+    #[test]
+    fn rejects_symmetric_or_port_translating_mappings() {
+        let local: SocketAddr = "192.168.0.110:49409".parse().unwrap();
+        let google: SocketAddr = "203.0.113.9:28551".parse().unwrap();
+        let cloudflare: SocketAddr = "203.0.113.9:31117".parse().unwrap();
+        assert_eq!(cone_mapping(local, &[Some(google), Some(cloudflare)]), None);
+        // One response with a translated port is treated as symmetric too.
+        assert_eq!(cone_mapping(local, &[Some(google), None]), None);
+        assert_eq!(cone_mapping(local, &[None, None]), None);
     }
 }

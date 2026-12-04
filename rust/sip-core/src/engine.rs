@@ -80,6 +80,9 @@ pub struct AccountConfig {
     pub expires: u32,
     pub user_agent: String,
     pub codec_preference: CodecPreference,
+    /// Opt-in STUN NAT discovery (default off; some NATs need server-side
+    /// traversal instead of a discovered mapping).
+    pub stun_enabled: bool,
 }
 
 impl AccountConfig {
@@ -108,6 +111,7 @@ impl AccountConfig {
             expires: DEFAULT_EXPIRES,
             user_agent: DEFAULT_USER_AGENT.to_string(),
             codec_preference: CodecPreference::Auto,
+            stun_enabled: false,
         }
     }
 
@@ -128,6 +132,11 @@ impl AccountConfig {
 
     pub fn with_codec_preference(mut self, codec_preference: CodecPreference) -> Self {
         self.codec_preference = codec_preference;
+        self
+    }
+
+    pub fn with_stun_enabled(mut self, stun_enabled: bool) -> Self {
+        self.stun_enabled = stun_enabled;
         self
     }
 
@@ -2010,6 +2019,7 @@ impl SipEngine {
             call_id,
         );
         message.set_header("Contact", format!("<{contact}>"));
+        message.set_header("Allow", ALLOW);
         message.set_header("Expires", expires.to_string());
         if let Some((name, value)) = auth {
             message.set_header(name, value);

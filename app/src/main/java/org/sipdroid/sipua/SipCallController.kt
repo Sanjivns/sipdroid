@@ -46,6 +46,7 @@ object SipCallController : SipCallbacks {
 
     private const val PREFS = "sipdroid_native"
     private const val KEY_STATUS = "status_notification"
+    private const val KEY_STUN = "stun_enabled"
     private const val KEY_AUTO_RECORD = "auto_record"
     private const val KEY_CODEC = "codec_pref"
     private const val KEY_AUDIO_EFFECTS = "audio_effects"
@@ -213,6 +214,7 @@ object SipCallController : SipCallbacks {
                 normalized.server,
                 normalized.port,
                 normalized.transport,
+                stunEnabled(application),
             )
             SipNetworkMonitor.start(application)
         }
@@ -383,6 +385,18 @@ object SipCallController : SipCallbacks {
     fun statusNotificationsEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_STATUS, true)
+
+    /** Opt-in STUN NAT discovery; off by default to preserve server NAT traversal. */
+    fun stunEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_STUN, false)
+
+    fun setStunEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_STUN, enabled)
+            .apply()
+    }
 
     fun setStatusNotificationsEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -695,9 +709,19 @@ object SipCallController : SipCallbacks {
                     displayName.ifBlank { SipCallStatsDb.cleanSipNumber(remoteUri) },
                     callState == STATE_INCOMING,
                 )
-                registered && statusNotificationsEnabled(context) ->
+                registered && statusNotificationsEnabled(context) -> {
+                    Log.i("SipCallController", "starting background service for incoming calls")
                     SipCallService.startStatus(context)
-                else -> SipCallService.stop(context)
+                }
+                else -> {
+                    if (registered) {
+                        Log.i(
+                            "SipCallController",
+                            "background service skipped: status notifications disabled",
+                        )
+                    }
+                    SipCallService.stop(context)
+                }
             }
         } catch (error: Exception) {
             Log.w("SipCallController", "foreground service update failed: ${error.message}")
@@ -1011,6 +1035,7 @@ object SipCallController : SipCallbacks {
             put("audioEffectsEnabled", audioEffectsEnabled(context))
             put("autoRecordEnabled", autoRecordEnabled(context))
             put("statusNotificationsEnabled", statusNotificationsEnabled(context))
+            put("stunEnabled", stunEnabled(context))
             put("autoUpdateEnabled", SipAppUpdater.autoDownloadEnabled(context))
             put("balanceDisplayEnabled", AmarIpBalanceClient.isEnabled(context))
         }
@@ -1050,6 +1075,9 @@ object SipCallController : SipCallbacks {
                     context,
                     settingsObj.optBoolean("statusNotificationsEnabled", true),
                 )
+            }
+            if (settingsObj.has("stunEnabled")) {
+                setStunEnabled(context, settingsObj.optBoolean("stunEnabled", false))
             }
             if (settingsObj.has("autoUpdateEnabled")) {
                 SipAppUpdater.setAutoDownloadEnabled(

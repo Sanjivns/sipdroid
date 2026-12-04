@@ -27,6 +27,7 @@ use crate::jitter::JitterBuffer;
 use crate::pcm_ring::PcmRing;
 use crate::rtp::{RtpEndpoint, RtpPacket};
 use crate::sdp::Direction;
+use crate::sip::SipMessage;
 use crate::stun;
 
 const TICK_MS: u64 = 100;
@@ -54,6 +55,7 @@ pub struct CoreConfig {
     pub port: u16,
     pub transport: Transport,
     pub codec_preference: CodecPreference,
+    pub stun_enabled: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -424,7 +426,8 @@ impl NativeCore {
         )
         .with_rtp_port(setup.rtp_port)
         .with_display_name(config.username.clone())
-        .with_codec_preference(config.codec_preference);
+        .with_codec_preference(config.codec_preference)
+        .with_stun_enabled(config.stun_enabled);
 
         let start = Instant::now();
         let mut engine = SipEngine::new(account);
@@ -683,7 +686,12 @@ async fn setup_network(config: &CoreConfig) -> Result<NetworkSetup, String> {
     // unreachable STUN server can never block registration.
     let nat_contact = match (&sip_udp, config.transport) {
         (Some(socket), Transport::Udp) if is_private_ip(local_ip) => {
-            discover_nat(socket.as_ref(), local).await
+            if config.stun_enabled {
+                discover_nat(socket.as_ref(), local).await
+            } else {
+                log::info!("SIP STUN disabled; keeping local Contact for server NAT traversal");
+                None
+            }
         }
         _ => None,
     };
@@ -708,34 +716,56 @@ async fn setup_network(config: &CoreConfig) -> Result<NetworkSetup, String> {
     })
 }
 
-/// Learns the public SIP `SocketAddr` from a STUN Binding Response.
-///
-/// Tries Google then Cloudflare inside a single 1.5 s budget so registration is
-/// never blocked when STUN is unreachable or blocked by the network.
+/// Learns the public SIP `SocketAddr` from STUN only when the mapping is a
+/// port-preserving cone NAT; symmetric CGNAT keeps the local Contact so the
+/// server's own NAT traversal can route INVITEs to the REGISTER source.
 async fn discover_nat(socket: &UdpSocket, local: SocketAddr) -> Option<SocketAddr> {
     let attempt = tokio::time::timeout(Duration::from_millis(1500), async {
-        for server in ["stun.l.google.com:19302", "stun.cloudflare.com:3478"] {
-            if let Some(mapped) = try_stun(socket, server).await {
-                return Some(mapped);
-            }
-        }
-        None
+        // A short per-server budget keeps both queries inside the total window.
+        let google = tokio::time::timeout(
+            Duration::from_millis(700),
+            try_stun(socket, "stun.l.google.com:19302"),
+        )
+        .await
+        .ok()
+        .flatten();
+        let cloudflare = tokio::time::timeout(
+            Duration::from_millis(700),
+            try_stun(socket, "stun.cloudflare.com:3478"),
+        )
+        .await
+        .ok()
+        .flatten();
+        (google, cloudflare)
     })
     .await;
-    match attempt {
-        Ok(Some(mapped)) => {
-            log::info!("SIP STUN mapped={mapped} (local={local})");
-            Some(mapped)
-        }
-        Ok(None) => {
-            log::info!("SIP STUN unavailable: no binding response");
-            None
-        }
+    let (google, cloudflare) = match attempt {
+        Ok(answers) => answers,
         Err(_) => {
             log::info!("SIP STUN unavailable: timed out");
-            None
+            return None;
         }
+    };
+    if let Some(mapped) = stun::cone_mapping(local, &[google, cloudflare]) {
+        log::info!("SIP STUN mapped={mapped} (local={local})");
+        return Some(mapped);
     }
+    if google.is_some() || cloudflare.is_some() {
+        log::info!(
+            "SIP STUN symmetric NAT detected ({} vs {}); keeping local Contact for server NAT traversal",
+            describe_stun(google),
+            describe_stun(cloudflare),
+        );
+        return None;
+    }
+    log::info!("SIP STUN unavailable: no binding response");
+    None
+}
+
+fn describe_stun(mapped: Option<SocketAddr>) -> String {
+    mapped
+        .map(|addr| addr.to_string())
+        .unwrap_or_else(|| "no response".to_string())
 }
 
 async fn try_stun(socket: &UdpSocket, server: &str) -> Option<SocketAddr> {
@@ -820,9 +850,17 @@ fn spawn_udp_receiver(
         loop {
             match socket.recv_from(&mut buffer).await {
                 Ok((length, source)) => {
+                    let datagram = &buffer[..length];
+                    if length > 4 && !is_keepalive(datagram) && SipMessage::parse(datagram).is_err()
+                    {
+                        log::warn!(
+                            "SIP RX unexpected UDP datagram from {source} ({length}B): {}",
+                            first_line(datagram),
+                        );
+                    }
                     let actions = {
                         let mut engine = lock(&engine);
-                        engine.handle_datagram(&buffer[..length], source, elapsed_ms(start))
+                        engine.handle_datagram(datagram, source, elapsed_ms(start))
                     };
                     emit_actions(
                         actions,

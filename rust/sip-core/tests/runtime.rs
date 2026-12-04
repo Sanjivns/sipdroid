@@ -97,6 +97,7 @@ fn registers_and_places_a_call_over_real_udp() {
             port,
             transport: Transport::Udp,
             codec_preference: CodecPreference::Auto,
+            stun_enabled: false,
         },
         callbacks.clone(),
     )
@@ -142,6 +143,7 @@ fn an_idle_core_has_no_active_call() {
             port,
             transport: Transport::Udp,
             codec_preference: CodecPreference::Auto,
+            stun_enabled: false,
         },
         callbacks.clone(),
     )

@@ -200,6 +200,7 @@ pub extern "system" fn Java_org_sipdroid_sipua_SipNative_configureAndRegister<'l
     server: JString<'local>,
     port: jint,
     transport: JString<'local>,
+    stun_enabled: jboolean,
 ) {
     let Some(username) = read_string(&mut env, &username) else {
         registration_failure("Username is not configured");
@@ -227,6 +228,7 @@ pub extern "system" fn Java_org_sipdroid_sipua_SipNative_configureAndRegister<'l
         port,
         transport,
         codec_preference,
+        stun_enabled: stun_enabled != 0,
     };
 
     let callbacks = Arc::clone(&lock(state()).callbacks);

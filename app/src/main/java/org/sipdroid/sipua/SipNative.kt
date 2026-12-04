@@ -17,6 +17,7 @@ object SipNative {
         server: String,
         port: Int,
         transport: String,
+        stunEnabled: Boolean,
     )
 
     external fun unregister()

@@ -45,6 +45,8 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
     private lateinit var updateStatusValue: TextView
     private lateinit var autoUpdateSwitch: Switch
     private lateinit var statusSwitch: Switch
+    private lateinit var statusNotificationHint: TextView
+    private lateinit var stunSwitch: Switch
     private lateinit var balanceDisplaySwitch: Switch
     private lateinit var appLogsSwitch: Switch
     private lateinit var debugLogStatus: TextView
@@ -64,6 +66,8 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
         updateStatusValue = findViewById(R.id.update_status_value)
         autoUpdateSwitch = findViewById(R.id.switch_auto_update)
         statusSwitch = findViewById(R.id.switch_status_notification)
+        statusNotificationHint = findViewById(R.id.status_notification_hint)
+        stunSwitch = findViewById(R.id.switch_stun)
         balanceDisplaySwitch = findViewById(R.id.switch_balance_display)
         appLogsSwitch = findViewById(R.id.switch_app_logs)
         debugLogStatus = findViewById(R.id.debug_log_status)
@@ -98,6 +102,18 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
         statusSwitch.isChecked = SipCallController.statusNotificationsEnabled(this)
         statusSwitch.setOnCheckedChangeListener { _, checked ->
             SipCallController.setStatusNotificationsEnabled(this, checked)
+            updateStatusNotificationHint()
+        }
+
+        stunSwitch.isChecked = SipCallController.stunEnabled(this)
+        stunSwitch.setOnCheckedChangeListener { _, checked ->
+            SipCallController.setStunEnabled(this, checked)
+            if (SipCallController.isConfigured()) {
+                SipCallController.register(this)
+            }
+        }
+        findViewById<View>(R.id.transport_row).setOnClickListener {
+            showTransportSelector()
         }
 
         balanceDisplaySwitch.isChecked = AmarIpBalanceClient.isEnabled(this)
@@ -193,7 +209,53 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
         )
         transportValue.text = (activeAccount?.transport ?: "udp").uppercase()
         balanceDisplaySwitch.isChecked = AmarIpBalanceClient.isEnabled(this)
+        updateStatusNotificationHint()
         updateDeviceStatus()
+    }
+
+    private fun updateStatusNotificationHint() {
+        val hasAccount = SipCallController.loadAccount(this) != null
+        val enabled = SipCallController.statusNotificationsEnabled(this)
+        val warn = !enabled && hasAccount
+        statusNotificationHint.text = if (warn) {
+            "Off — incoming calls may be missed in background"
+        } else {
+            "Keep running in background to receive incoming calls"
+        }
+        statusNotificationHint.setTextColor(
+            getColor(if (warn) R.color.danger else R.color.text_secondary),
+        )
+    }
+
+    private fun showTransportSelector() {
+        val account = SipCallController.loadAccount(this) ?: run {
+            Toast.makeText(this, "Add an account first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val current = if (account.transport.equals("tcp", ignoreCase = true)) 1 else 0
+        AlertDialog.Builder(this)
+            .setTitle("Transport")
+            .setSingleChoiceItems(arrayOf("UDP", "TCP"), current) { dialog, which ->
+                dialog.dismiss()
+                val next = if (which == 1) "tcp" else "udp"
+                if (!next.equals(account.transport, ignoreCase = true)) {
+                    if (blockedByActiveCall()) return@setSingleChoiceItems
+                    SipCallController.saveAccount(
+                        this,
+                        account.id,
+                        account.label,
+                        account.username,
+                        account.password,
+                        account.server,
+                        account.port,
+                        next,
+                    )
+                    Toast.makeText(this, "Transport set to ${next.uppercase()}", Toast.LENGTH_SHORT)
+                        .show()
+                    render()
+                }
+            }
+            .show()
     }
 
     /** Full-screen intent, battery exemption and debug-capture status. */
@@ -634,6 +696,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
                     audioEffectsSwitch.isChecked = SipCallController.audioEffectsEnabled(this)
                     autoRecordSwitch.isChecked = SipCallController.autoRecordEnabled(this)
                     statusSwitch.isChecked = SipCallController.statusNotificationsEnabled(this)
+                    stunSwitch.isChecked = SipCallController.stunEnabled(this)
                     autoUpdateSwitch.isChecked = SipAppUpdater.autoDownloadEnabled(this)
                     render()
                     Toast.makeText(
