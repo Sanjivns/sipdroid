@@ -203,6 +203,8 @@ class SipAudioEngine(context: Context) {
     /** Enters communication mode and starts both directions. */
     fun start() {
         synchronized(guard) {
+            // Never let a local ringback overlap real call audio.
+            stopRingback()
             if (running) return
             running = true
             rxRecentEnv = 0f

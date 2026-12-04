@@ -196,8 +196,13 @@ class SipCallService : Service() {
                 )
             }
             ACTION_CALL -> {
+                // Ringing and active calls both need the CPU awake; the
+                // microphone FGS type stays reserved for answered calls.
                 acquireCallWakeLock()
                 manager?.cancel(NOTIFICATION_STATUS)
+                // Drop any previous (insistent) call notification before it is
+                // replaced, so the ringtone stops instantly on answer/decline.
+                manager?.cancel(NOTIFICATION_CALL)
                 val caller = intent.getStringExtra(EXTRA_CALLER).orEmpty()
                 val incoming = intent.getBooleanExtra(EXTRA_INCOMING, false)
                 val notification = callNotification(caller, incoming)
@@ -216,7 +221,7 @@ class SipCallService : Service() {
                 SipCallController.answer()
                 val showInCall = Intent(this, SipInCallActivity::class.java)
                     .setAction("org.sipdroid.sipua.action.INCOMING_CALL")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 startActivity(showInCall)
             }
             ACTION_HANGUP -> SipCallController.hangup()

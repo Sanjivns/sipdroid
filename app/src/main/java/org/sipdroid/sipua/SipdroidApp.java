@@ -8,5 +8,6 @@ public class SipdroidApp extends Application {
     public void onCreate() {
         super.onCreate();
         DebugLog.init(this);
+        SipAppLogs.INSTANCE.startIfEnabled(this);
     }
 }

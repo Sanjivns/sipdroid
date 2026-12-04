@@ -1,9 +1,14 @@
 package org.sipdroid.sipua
 
 import android.app.AlertDialog
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -38,6 +43,10 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
     private lateinit var autoUpdateSwitch: Switch
     private lateinit var statusSwitch: Switch
     private lateinit var balanceDisplaySwitch: Switch
+    private lateinit var appLogsSwitch: Switch
+    private lateinit var debugLogStatus: TextView
+    private lateinit var fullScreenStatus: TextView
+    private lateinit var batteryStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +61,10 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
         autoUpdateSwitch = findViewById(R.id.switch_auto_update)
         statusSwitch = findViewById(R.id.switch_status_notification)
         balanceDisplaySwitch = findViewById(R.id.switch_balance_display)
+        appLogsSwitch = findViewById(R.id.switch_app_logs)
+        debugLogStatus = findViewById(R.id.debug_log_status)
+        fullScreenStatus = findViewById(R.id.full_screen_intent_status)
+        batteryStatus = findViewById(R.id.battery_optimization_status)
         findViewById<TextView>(R.id.version_value).text = "v${BuildConfig.VERSION_NAME}"
 
         findViewById<ImageButton>(R.id.back_button).setOnClickListener { finish() }
@@ -87,6 +100,19 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
             AmarIpBalanceClient.setEnabled(this, checked)
         }
 
+        appLogsSwitch.isChecked = SipAppLogs.isEnabled(this)
+        appLogsSwitch.setOnCheckedChangeListener { _, checked ->
+            SipAppLogs.setEnabled(this, checked)
+            updateDeviceStatus()
+        }
+        findViewById<View>(R.id.share_logs_row).setOnClickListener { SipAppLogs.share(this) }
+        findViewById<View>(R.id.full_screen_intent_row).setOnClickListener {
+            openFullScreenIntentSettings()
+        }
+        findViewById<View>(R.id.battery_optimization_row).setOnClickListener {
+            openBatteryOptimizationSettings()
+        }
+
         findViewById<View>(R.id.check_update_row).setOnClickListener {
             val st = SipAppUpdater.currentState()
             val apk = st.apkFile
@@ -116,6 +142,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
     override fun onResume() {
         super.onResume()
         SipAppUpdater.resumePendingInstall(this)
+        updateDeviceStatus()
     }
 
     override fun onStop() {
@@ -154,6 +181,86 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
         )
         transportValue.text = (activeAccount?.transport ?: "udp").uppercase()
         balanceDisplaySwitch.isChecked = AmarIpBalanceClient.isEnabled(this)
+        updateDeviceStatus()
+    }
+
+    /** Full-screen intent, battery exemption and debug-capture status. */
+    private fun updateDeviceStatus() {
+        val notifications = getSystemService(NotificationManager::class.java)
+        val fullScreenAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            notifications?.canUseFullScreenIntent() == true
+        fullScreenStatus.text = if (fullScreenAllowed) {
+            "Allowed"
+        } else {
+            "Not allowed · tap to enable"
+        }
+        fullScreenStatus.setTextColor(
+            getColor(if (fullScreenAllowed) R.color.accent_call else R.color.danger),
+        )
+
+        val power = getSystemService(PowerManager::class.java)
+        val exempt = power?.isIgnoringBatteryOptimizations(packageName) == true
+        batteryStatus.text = if (exempt) {
+            "Unrestricted"
+        } else {
+            "Optimized · tap to disable"
+        }
+        batteryStatus.setTextColor(
+            getColor(if (exempt) R.color.accent_call else R.color.text_secondary),
+        )
+
+        if (appLogsSwitch.isChecked != SipAppLogs.isEnabled(this)) {
+            appLogsSwitch.isChecked = SipAppLogs.isEnabled(this)
+        }
+        val file = SipAppLogs.logFile(this)
+        val sizeKb = file.length() / 1024
+        debugLogStatus.text = when {
+            SipAppLogs.isEnabled(this) && sizeKb > 0 ->
+                "Recording · ${sizeKb} KB · tap to share"
+            SipAppLogs.isEnabled(this) -> "Recording · tap to share"
+            sizeKb > 0 -> "Stopped · ${sizeKb} KB · tap to share"
+            else -> "Off"
+        }
+    }
+
+    private fun openFullScreenIntentSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Toast.makeText(
+                this,
+                "Full-screen incoming calls are allowed on this Android version",
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                    Uri.parse("package:$packageName"),
+                ),
+            )
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
+        }
+    }
+
+    private fun openBatteryOptimizationSettings() {
+        val power = getSystemService(PowerManager::class.java)
+        if (power?.isIgnoringBatteryOptimizations(packageName) == true) {
+            Toast.makeText(this, "Battery optimization is already disabled", Toast.LENGTH_SHORT)
+                .show()
+            return
+        }
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName"),
+                ),
+            )
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
     }
 
     private fun renderAccounts(

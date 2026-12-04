@@ -2,6 +2,7 @@ package org.sipdroid.sipua
 
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -54,6 +55,17 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Show the incoming call over the lock screen and wake the display.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+            )
+        }
         setContentView(R.layout.activity_sip_incall)
         bindViews()
         SipCallController.initialize(this)
@@ -208,8 +220,12 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
                 startChronometer()
             }
         }
-        if (state != SipCallController.STATE_IDLE) {
+        // Keep the screen awake while ringing; during a call let the proximity
+        // sensor blank it as usual.
+        if (state == SipCallController.STATE_INCOMING) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         held = state == SipCallController.STATE_HOLD
         setToggle(findViewById(R.id.ctrl_hold), held)

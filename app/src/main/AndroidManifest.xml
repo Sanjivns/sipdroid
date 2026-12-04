@@ -54,6 +54,7 @@
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:launchMode="singleInstance"
+            android:turnScreenOn="true"
             android:showWhenLocked="true"
             android:showOnLockScreen="true" />
         <activity android:name=".SipSettingsActivity" android:label="@string/menu_settings"

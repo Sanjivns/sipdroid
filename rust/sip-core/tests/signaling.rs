@@ -739,3 +739,140 @@ fn incoming_call_answers_and_hangs_up() {
     assert_eq!(bye.method(), Some(&Method::Bye));
     assert!(has_call_state(&actions, CallState::Idle));
 }
+
+#[test]
+fn incoming_answer_200_ok_carries_the_registered_nat_contact() {
+    let mut engine = engine();
+    let actions = engine.register(0);
+    let first = first_send(&actions);
+    let mut success = response(&first, 200, "OK", None, None, &[("Expires", "600")]);
+    success.set_header(
+        "Via",
+        format!(
+            "{};received=203.0.113.77;rport=62000",
+            first.top_via().unwrap()
+        ),
+    );
+    engine.handle_message(success, REGISTRAR.parse().unwrap(), 10);
+
+    let invite = request(
+        Method::Invite,
+        "sip:alice@203.0.113.77:62000",
+        "\"Bob\" <sip:bob@example.com>;tag=remote-tag",
+        "<sip:alice@example.com>",
+        "incoming-nat-1",
+        7,
+        Some(("application/sdp", OFFER)),
+    );
+    engine.handle_message(invite, REMOTE.parse().unwrap(), 100);
+    let ok = first_send(&engine.answer_call());
+    assert_eq!(ok.status_code(), Some(200));
+    // The ACK and BYE must route back to the NAT-mapped binding, not the LAN IP.
+    assert!(ok
+        .header("Contact")
+        .unwrap()
+        .contains("sip:alice@203.0.113.77:62000"));
+}
+
+#[test]
+fn incoming_call_router_bye_ends_the_call() {
+    let mut engine = engine();
+    let invite = request(
+        Method::Invite,
+        "sip:alice@192.168.1.10:5060",
+        "\"Bob\" <sip:bob@example.com>;tag=remote-tag",
+        "<sip:alice@example.com>",
+        "incoming-bye-1",
+        7,
+        Some(("application/sdp", OFFER)),
+    );
+    engine.handle_message(invite, REMOTE.parse().unwrap(), 100);
+    let ok = first_send(&engine.answer_call());
+    assert_eq!(ok.status_code(), Some(200));
+
+    let ack = request(
+        Method::Ack,
+        "sip:alice@192.168.1.10:5060",
+        "\"Bob\" <sip:bob@example.com>;tag=remote-tag",
+        "<sip:alice@example.com>;tag=local",
+        "incoming-bye-1",
+        7,
+        None,
+    );
+    assert!(engine
+        .handle_message(ack, REMOTE.parse().unwrap(), 200)
+        .is_empty());
+
+    let bye = request(
+        Method::Bye,
+        "sip:alice@192.168.1.10:5060",
+        "\"Bob\" <sip:bob@example.com>;tag=remote-tag",
+        "<sip:alice@example.com>;tag=local",
+        "incoming-bye-1",
+        8,
+        None,
+    );
+    let actions = engine.handle_message(bye, REMOTE.parse().unwrap(), 300);
+    assert!(sends(&actions)
+        .iter()
+        .any(|message| message.status_code() == Some(200)));
+    assert!(has_call_state(&actions, CallState::Idle));
+    assert_eq!(engine.call_state(), CallState::Idle);
+}
+
+#[test]
+fn incoming_cancel_reports_missed_and_clears_the_call() {
+    let mut engine = engine();
+    let invite = request(
+        Method::Invite,
+        "sip:alice@192.168.1.10:5060",
+        "\"Bob\" <sip:bob@example.com>;tag=remote-tag",
+        "<sip:alice@example.com>",
+        "incoming-cancel-1",
+        7,
+        Some(("application/sdp", OFFER)),
+    );
+    let actions = engine.handle_message(invite, REMOTE.parse().unwrap(), 100);
+    assert!(has_call_state(&actions, CallState::Incoming));
+
+    let cancel = request(
+        Method::Cancel,
+        "sip:alice@192.168.1.10:5060",
+        "\"Bob\" <sip:bob@example.com>;tag=remote-tag",
+        "<sip:alice@example.com>",
+        "incoming-cancel-1",
+        7,
+        None,
+    );
+    let actions = engine.handle_message(cancel, REMOTE.parse().unwrap(), 150);
+    let responses = sends(&actions);
+    assert!(responses
+        .iter()
+        .any(|message| message.status_code() == Some(200)));
+    assert!(responses
+        .iter()
+        .any(|message| message.status_code() == Some(487)));
+    assert!(has_call_state(&actions, CallState::Idle));
+    assert_eq!(engine.call_state(), CallState::Idle);
+}
+
+#[test]
+fn incoming_hangup_sends_603_decline() {
+    let mut engine = engine();
+    let invite = request(
+        Method::Invite,
+        "sip:alice@192.168.1.10:5060",
+        "\"Bob\" <sip:bob@example.com>;tag=remote-tag",
+        "<sip:alice@example.com>",
+        "incoming-decline-1",
+        7,
+        Some(("application/sdp", OFFER)),
+    );
+    engine.handle_message(invite, REMOTE.parse().unwrap(), 100);
+
+    let actions = engine.hangup_call(150);
+    let decline = first_send(&actions);
+    assert_eq!(decline.status_code(), Some(603));
+    assert!(has_call_state(&actions, CallState::Idle));
+    assert_eq!(engine.call_state(), CallState::Idle);
+}

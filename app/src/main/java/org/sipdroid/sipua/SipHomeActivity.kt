@@ -2,6 +2,7 @@ package org.sipdroid.sipua
 
 import android.Manifest
 import android.app.AlertDialog
+import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -11,9 +12,11 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
@@ -48,6 +51,8 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         private const val TAB_KEYPAD = 1
         private const val TAB_STATS = 2
         private const val REQ_RECORD_AUDIO = 2
+        private const val PREFS_NATIVE = "sipdroid_native"
+        private const val KEY_FULL_SCREEN_PROMPTED = "full_screen_prompted"
     }
 
     private val statsExecutor = Executors.newSingleThreadExecutor { Thread(it, "sip-stats") }
@@ -846,6 +851,39 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
             pendingNotificationInstall = false
             SipAppUpdater.installApk(this, apk)
         }
+        maybePromptFullScreenIntent()
+    }
+
+    /** One-time nudge so Android 14+ can wake the lock screen for calls. */
+    private fun maybePromptFullScreenIntent() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        if (!SipCallController.isRegistered()) return
+        if (SipCallController.currentCallState() != SipCallController.STATE_IDLE) return
+        val notifications = getSystemService(NotificationManager::class.java) ?: return
+        if (notifications.canUseFullScreenIntent()) return
+        val prefs = getSharedPreferences(PREFS_NATIVE, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_FULL_SCREEN_PROMPTED, false)) return
+        prefs.edit().putBoolean(KEY_FULL_SCREEN_PROMPTED, true).apply()
+        AlertDialog.Builder(this)
+            .setTitle("Incoming calls on the lock screen")
+            .setMessage(
+                "Allow full-screen notifications for Sipdroid so incoming calls can wake " +
+                    "the lock screen. You can change this later in Settings.",
+            )
+            .setPositiveButton("Open settings") { _, _ ->
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                            Uri.parse("package:$packageName"),
+                        ),
+                    )
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
+                }
+            }
+            .setNegativeButton("Later", null)
+            .show()
     }
 
     override fun onUpdateState(state: SipAppUpdater.UpdateState) {

@@ -1,8 +1,11 @@
 package org.sipdroid.sipua
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.util.Log
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -250,6 +253,25 @@ object SipCallController : SipCallbacks {
     }
 
     fun answer() {
+        val context = appContext
+        if (context != null &&
+            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w(
+                "SipCallController",
+                "answering without RECORD_AUDIO: outbound call audio will be silent",
+            )
+            mainHandler.post {
+                Toast.makeText(
+                    context,
+                    "Microphone permission is missing; the other side will not hear you",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+        // Any local ringback/tone must stop the instant we answer.
+        audio?.stopRingback()
         SipNative.answerCall()
     }
 
