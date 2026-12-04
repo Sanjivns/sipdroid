@@ -18,6 +18,8 @@ const DEEP_PULLS_TO_SHRINK: u32 = 50;
 const EXCESS_PULLS_TO_TRIM: u32 = 20;
 const CROSSFADE_SAMPLES: usize = 16;
 const QUIET_PEAK_THRESHOLD: i16 = 450;
+/// Consecutive packets from a new SSRC before switching (5 = ~100 ms).
+pub const SSRC_SWITCH_STREAK: u32 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JitterStatus {
@@ -46,6 +48,9 @@ pub struct JitterBuffer {
     queue: VecDeque<(u16, [i16; FRAME_SAMPLES])>,
     next_sequence: Option<u16>,
     last_ssrc: Option<u32>,
+    candidate_ssrc: Option<u32>,
+    candidate_streak: u32,
+    ignored_ssrc: u64,
     last_frame: [i16; FRAME_SAMPLES],
     consecutive_missing: u32,
     consecutive_late: u32,
@@ -75,6 +80,9 @@ impl JitterBuffer {
             queue: VecDeque::with_capacity(MAX_QUEUE_PACKETS),
             next_sequence: None,
             last_ssrc: None,
+            candidate_ssrc: None,
+            candidate_streak: 0,
+            ignored_ssrc: 0,
             last_frame: [0; FRAME_SAMPLES],
             consecutive_missing: 0,
             consecutive_late: 0,
@@ -95,13 +103,33 @@ impl JitterBuffer {
 
     pub fn push_packet(&mut self, ssrc: u32, sequence: u16, samples: [i16; FRAME_SAMPLES]) {
         match self.last_ssrc {
-            Some(prev) if prev != ssrc => {
+            None => {
                 self.last_ssrc = Some(ssrc);
-                self.resync_to(sequence, samples);
+            }
+            Some(active) if active == ssrc => {
+                self.candidate_ssrc = None;
+                self.candidate_streak = 0;
+            }
+            Some(_) => {
+                // Gateways occasionally emit two interleaved streams. Only
+                // switch after a sustained run from the new SSRC; otherwise
+                // drop the foreign packet without touching the live buffer.
+                if self.candidate_ssrc == Some(ssrc) {
+                    self.candidate_streak += 1;
+                } else {
+                    self.candidate_ssrc = Some(ssrc);
+                    self.candidate_streak = 1;
+                }
+                if self.candidate_streak >= SSRC_SWITCH_STREAK {
+                    self.last_ssrc = Some(ssrc);
+                    self.candidate_ssrc = None;
+                    self.candidate_streak = 0;
+                    self.resync_to(sequence, samples);
+                    return;
+                }
+                self.ignored_ssrc += 1;
                 return;
             }
-            None => self.last_ssrc = Some(ssrc),
-            Some(_) => {}
         }
         self.push(sequence, samples);
     }
@@ -326,6 +354,10 @@ impl JitterBuffer {
         self.resyncs
     }
 
+    pub fn ignored_ssrc_count(&self) -> u64 {
+        self.ignored_ssrc
+    }
+
     pub fn trimmed_count(&self) -> u64 {
         self.trimmed
     }
@@ -504,19 +536,43 @@ mod tests {
     }
 
     #[test]
-    fn resyncs_immediately_on_ssrc_change() {
+    fn resyncs_after_ssrc_switch_streak() {
         let mut jitter = JitterBuffer::new();
         jitter.push_packet(100, 1, frame(10));
         jitter.push_packet(100, 2, frame(10));
         jitter.push_packet(100, 3, frame(10));
         assert_eq!(jitter.pull().status, JitterStatus::Played);
 
-        jitter.push_packet(200, 50, frame(50));
-        jitter.push_packet(200, 51, frame(51));
-        jitter.push_packet(200, 52, frame(52));
+        for seq in 50..=57 {
+            jitter.push_packet(200, seq, frame(seq as i16));
+        }
         assert_eq!(jitter.resync_count(), 1);
+        assert_eq!(jitter.ignored_ssrc_count(), 4);
         let played = jitter.pull();
         assert_eq!(played.status, JitterStatus::Played);
-        assert_eq!(played.samples[FRAME_SAMPLES - 1], 50);
+        assert_eq!(played.samples[FRAME_SAMPLES - 1], 54);
+    }
+
+    #[test]
+    fn ignores_interleaved_foreign_ssrc_without_resyncing() {
+        let mut jitter = JitterBuffer::new();
+        for index in 0..50u16 {
+            jitter.push_packet(100, index + 1, frame(1000 + (index + 1) as i16));
+            jitter.push_packet(200, 1000 + index, frame(0));
+        }
+        assert_eq!(jitter.resync_count(), 0);
+        assert_eq!(jitter.ignored_ssrc_count(), 50);
+
+        // Only SSRC 100 frames were queued, and playout is uninterrupted.
+        // The 16-packet queue cap kept the newest frames (35..=50).
+        let first = jitter.pull();
+        assert_eq!(first.status, JitterStatus::Played);
+        assert_eq!(first.samples[0], 1035);
+        for expected in 36..=44u16 {
+            let played = jitter.pull();
+            assert_eq!(played.status, JitterStatus::Played);
+            assert_eq!(played.samples[0], 1000 + expected as i16);
+        }
+        assert_eq!(jitter.resync_count(), 0);
     }
 }

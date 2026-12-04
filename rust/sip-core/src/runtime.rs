@@ -276,7 +276,7 @@ impl Shared {
         let bad_pt = self.rx_bad_pt.load(Ordering::Relaxed);
         let bad_src = self.rx_bad_src.load(Ordering::Relaxed);
         let bytes = self.rx_last_bytes.load(Ordering::Relaxed);
-        let (p1, p2, resync) = {
+        let (p1, p2, resync, ignored) = {
             let jitter = lock(&self.jitter);
             let q = jitter.queued_packets();
             let tgt = jitter.target_packets();
@@ -285,11 +285,14 @@ impl Shared {
             let dropped = jitter.dropped_count();
             let trim = jitter.trimmed_count();
             let resync = jitter.resync_count();
+            let ignored = jitter.ignored_ssrc_count();
             let p1 = format!("rtp {reason}: pt={pt} bytes={bytes} rx={rx} tx={tx}");
             let p2 = format!("q={q} tgt={tgt} miss={miss} late={late} drop={dropped} trim={trim}");
-            (p1, p2, resync)
+            (p1, p2, resync, ignored)
         };
-        log::info!("{p1} bad_pt={bad_pt} bad_src={bad_src} {p2} resync={resync}");
+        log::info!(
+            "{p1} bad_pt={bad_pt} bad_src={bad_src} {p2} resync={resync} ign_ssrc={ignored}"
+        );
     }
 
     fn media(&self) -> Option<ActiveMedia> {
