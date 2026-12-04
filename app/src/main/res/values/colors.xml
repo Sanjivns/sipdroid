@@ -25,6 +25,7 @@
 
     <!-- Call / Status colors -->
     <color name="accent_call">#30D158</color>
+    <color name="quality_amber">#FFA726</color>
     <color name="accent_call_dark">#24A847</color>
     <color name="accent_call_soft">#2630D158</color>
     <color name="danger">#FF453A</color>

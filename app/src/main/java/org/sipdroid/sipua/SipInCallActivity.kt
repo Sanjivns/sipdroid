@@ -13,7 +13,6 @@ import android.widget.Chronometer
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -40,12 +39,13 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
     private lateinit var routeBadge: TextView
     private lateinit var qualityBadge: View
     private lateinit var qualityBadgeText: TextView
+    private lateinit var qualityBars: SignalBarsView
 
     private val qualityHandler = Handler(Looper.getMainLooper())
     private val qualityPoll = object : Runnable {
         override fun run() {
             updateQualityBadge()
-            qualityHandler.postDelayed(this, 2_000L)
+            qualityHandler.postDelayed(this, 1_500L)
         }
     }
 
@@ -95,6 +95,7 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         routeBadge = findViewById(R.id.route_badge)
         qualityBadge = findViewById(R.id.quality_badge)
         qualityBadgeText = findViewById(R.id.quality_badge_text)
+        qualityBars = findViewById(R.id.quality_bars)
         dtmfDigits.isFocusable = false
     }
 
@@ -240,17 +241,32 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
     }
 
     private fun updateQualityBadge() {
-        when (SipCallController.callQuality()) {
-            3 -> {
-                qualityBadgeText.text = "Poor network"
-                qualityBadge.visibility = View.VISIBLE
-            }
-            2 -> {
-                qualityBadgeText.text = "Weak network"
-                qualityBadge.visibility = View.VISIBLE
-            }
-            else -> qualityBadge.visibility = View.GONE
+        val state = SipCallController.currentCallState()
+        val visible = state != SipCallController.STATE_IDLE &&
+            state != SipCallController.STATE_INCOMING &&
+            SipCallController.isMediaActive()
+        if (!visible) {
+            qualityBadge.visibility = View.GONE
+            return
         }
+        val level = SipCallController.callQuality()
+        qualityBars.setLevel(level)
+        qualityBadgeText.text = when (level) {
+            4 -> "Excellent"
+            3 -> "Good"
+            2 -> "Fair"
+            1 -> "Poor"
+            else -> "Connecting"
+        }
+        qualityBadgeText.setTextColor(
+            when (level) {
+                4, 3 -> getColor(R.color.accent_call)
+                2 -> getColor(R.color.quality_amber)
+                1 -> getColor(R.color.danger)
+                else -> getColor(R.color.text_secondary)
+            },
+        )
+        qualityBadge.visibility = View.VISIBLE
     }
 
     private fun updateRecordingUi(recording: Boolean) {

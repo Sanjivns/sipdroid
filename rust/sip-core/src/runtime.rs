@@ -20,11 +20,14 @@ use tokio::time::{interval, MissedTickBehavior};
 
 use crate::codec::{CodecPreference, FRAME_SAMPLES};
 use crate::dtmf::DtmfEvent;
-use crate::engine::{is_keepalive, AccountConfig, EngineAction, SipEngine, Transport};
+use crate::engine::{
+    is_keepalive, is_private_ip, AccountConfig, EngineAction, SipEngine, Transport,
+};
 use crate::jitter::JitterBuffer;
 use crate::pcm_ring::PcmRing;
 use crate::rtp::{RtpEndpoint, RtpPacket};
 use crate::sdp::Direction;
+use crate::stun;
 
 const TICK_MS: u64 = 100;
 const FRAME_MS: u64 = 20;
@@ -32,6 +35,10 @@ const RING_SAMPLES: usize = 2048; // ~256 ms TX headroom, rounded to a power of 
 const TCP_BUFFER_LIMIT: usize = 256 * 1024;
 /// Loss is judged over roughly the last 100 RX frames (2 s at 20 ms).
 const QUALITY_WINDOW_FRAMES: u32 = 100;
+/// A call that stops receiving RTP for this long is graded Poor.
+const RTP_STALL_MS: u64 = 1_500;
+const NOMINAL_INTERVAL_MS: f32 = 20.0;
+const JITTER_SMOOTHING: f32 = 0.1;
 
 pub trait CoreCallbacks: Send + Sync {
     fn on_registration_state(&self, registered: bool, reason: &str);
@@ -120,11 +127,14 @@ impl Reframe {
     }
 }
 
-/// Fixed-window packet-loss meter; only the RTP receive task touches it.
+/// Fixed-window packet-loss and jitter meter; only the RTP receive task touches
+/// it. Produces a 0..=4 level (4 excellent .. 1 poor; 0 while connecting).
 struct QualityWindow {
     last_sequence: Option<u16>,
     frames: u32,
     lost: u32,
+    jitter_ms: f32,
+    last_arrival: Option<Instant>,
     level: i32,
 }
 
@@ -134,14 +144,28 @@ impl QualityWindow {
             last_sequence: None,
             frames: 0,
             lost: 0,
+            jitter_ms: 0.0,
+            last_arrival: None,
             level: 0,
         }
     }
 
-    fn record(&mut self, sequence: u16) {
+    fn record(&mut self, sequence: u16, arrival: Instant) {
+        // RFC 3550-style interarrival jitter, smoothed, in milliseconds.
+        if let Some(previous) = self.last_arrival {
+            let delta = arrival.saturating_duration_since(previous).as_secs_f32() * 1000.0;
+            let deviation = (delta - NOMINAL_INTERVAL_MS).abs();
+            self.jitter_ms = if self.jitter_ms <= 0.0 {
+                deviation
+            } else {
+                self.jitter_ms + JITTER_SMOOTHING * (deviation - self.jitter_ms)
+            };
+        }
+        self.last_arrival = Some(arrival);
+
         match self.last_sequence {
-            Some(prev) => {
-                let gap = sequence.wrapping_sub(prev.wrapping_add(1)) as i16;
+            Some(previous) => {
+                let gap = sequence.wrapping_sub(previous.wrapping_add(1)) as i16;
                 if gap > 0 {
                     self.lost += gap as u32;
                     self.frames += 1 + gap as u32;
@@ -152,17 +176,27 @@ impl QualityWindow {
             None => self.frames += 1,
         }
         self.last_sequence = Some(sequence);
+
+        self.level = self.grade();
         if self.frames >= QUALITY_WINDOW_FRAMES {
-            let pct = self.lost * 100 / self.frames;
-            self.level = if pct < 2 {
-                1
-            } else if pct <= 6 {
-                2
-            } else {
-                3
-            };
             self.frames = 0;
             self.lost = 0;
+        }
+    }
+
+    fn grade(&self) -> i32 {
+        if self.frames == 0 {
+            return self.level;
+        }
+        let loss_pct = self.lost as f32 * 100.0 / self.frames as f32;
+        if loss_pct < 1.0 && self.jitter_ms < 20.0 {
+            4
+        } else if loss_pct < 3.0 && self.jitter_ms < 40.0 {
+            3
+        } else if loss_pct < 7.0 && self.jitter_ms < 70.0 {
+            2
+        } else {
+            1
         }
     }
 
@@ -184,8 +218,10 @@ struct Shared {
     rx_bad_pt: AtomicU64,
     rx_bad_src: AtomicU64,
     rx_last_bytes: AtomicUsize,
-    /// 0 unknown/idle, 1 good, 2 fair, 3 poor.
+    /// 0 connecting/idle, 1 poor, 2 fair, 3 good, 4 excellent.
     quality: AtomicI32,
+    /// Milliseconds since core start of the last accepted RTP packet (0=none).
+    last_rx_ms: AtomicU64,
 }
 
 impl Shared {
@@ -204,6 +240,7 @@ impl Shared {
             rx_bad_src: AtomicU64::new(0),
             rx_last_bytes: AtomicUsize::new(0),
             quality: AtomicI32::new(0),
+            last_rx_ms: AtomicU64::new(0),
         }
     }
 
@@ -213,6 +250,22 @@ impl Shared {
         self.rx_bad_pt.store(0, Ordering::Relaxed);
         self.rx_bad_src.store(0, Ordering::Relaxed);
         self.rx_last_bytes.store(0, Ordering::Relaxed);
+        self.last_rx_ms.store(0, Ordering::Relaxed);
+    }
+
+    /// Drops the meter to Poor when an active, receiving call goes silent so the
+    /// UI does not keep showing "Excellent" through an RTP stall.
+    fn refresh_quality(&self, now_ms: u64) {
+        let Some(media) = self.media() else {
+            return;
+        };
+        if !matches!(media.direction, Direction::SendRecv | Direction::RecvOnly) {
+            return;
+        }
+        let last = self.last_rx_ms.load(Ordering::Relaxed);
+        if last != 0 && now_ms.saturating_sub(last) > RTP_STALL_MS {
+            self.quality.store(1, Ordering::Relaxed);
+        }
     }
 
     fn log_stats(&self, reason: &str, pt: u8) {
@@ -332,6 +385,8 @@ struct NetworkSetup {
     tcp: Option<Arc<TcpStream>>,
     rtp: Arc<UdpSocket>,
     peer: SocketAddr,
+    /// Public SIP mapping discovered with STUN, when the local address is NATed.
+    nat_contact: Option<SocketAddr>,
 }
 
 pub struct NativeCore {
@@ -373,6 +428,9 @@ impl NativeCore {
 
         let start = Instant::now();
         let mut engine = SipEngine::new(account);
+        if let Some(mapped) = setup.nat_contact {
+            engine.set_nat_contact(mapped);
+        }
         let initial = engine.register(0);
         let engine = Arc::new(Mutex::new(engine));
         let shared = Arc::new(Shared::new());
@@ -389,7 +447,12 @@ impl NativeCore {
             start,
             net_rx,
         );
-        spawn_rtp(&runtime, Arc::clone(&rtp_socket), Arc::clone(&shared));
+        spawn_rtp(
+            &runtime,
+            Arc::clone(&rtp_socket),
+            Arc::clone(&shared),
+            start,
+        );
         spawn_tick_loop(
             &runtime,
             Arc::clone(&engine),
@@ -614,6 +677,17 @@ async fn setup_network(config: &CoreConfig) -> Result<NetworkSetup, String> {
         Transport::Tcp => log::info!("SIP TCP connected local={local} registrar={registrar}"),
     }
 
+    // Behind NAT the registrar would otherwise learn only our RFC1918 Contact
+    // and incoming INVITEs would never be routed back. Learn the real mapping
+    // on the very SIP socket before the first REGISTER, bounded so an
+    // unreachable STUN server can never block registration.
+    let nat_contact = match (&sip_udp, config.transport) {
+        (Some(socket), Transport::Udp) if is_private_ip(local_ip) => {
+            discover_nat(socket.as_ref(), local).await
+        }
+        _ => None,
+    };
+
     let rtp = UdpSocket::bind(any)
         .await
         .map_err(|error| format!("bind RTP socket: {error}"))?;
@@ -630,7 +704,61 @@ async fn setup_network(config: &CoreConfig) -> Result<NetworkSetup, String> {
         tcp,
         rtp: Arc::new(rtp),
         peer: registrar,
+        nat_contact,
     })
+}
+
+/// Learns the public SIP `SocketAddr` from a STUN Binding Response.
+///
+/// Tries Google then Cloudflare inside a single 1.5 s budget so registration is
+/// never blocked when STUN is unreachable or blocked by the network.
+async fn discover_nat(socket: &UdpSocket, local: SocketAddr) -> Option<SocketAddr> {
+    let attempt = tokio::time::timeout(Duration::from_millis(1500), async {
+        for server in ["stun.l.google.com:19302", "stun.cloudflare.com:3478"] {
+            if let Some(mapped) = try_stun(socket, server).await {
+                return Some(mapped);
+            }
+        }
+        None
+    })
+    .await;
+    match attempt {
+        Ok(Some(mapped)) => {
+            log::info!("SIP STUN mapped={mapped} (local={local})");
+            Some(mapped)
+        }
+        Ok(None) => {
+            log::info!("SIP STUN unavailable: no binding response");
+            None
+        }
+        Err(_) => {
+            log::info!("SIP STUN unavailable: timed out");
+            None
+        }
+    }
+}
+
+async fn try_stun(socket: &UdpSocket, server: &str) -> Option<SocketAddr> {
+    let want_ipv4 = socket
+        .local_addr()
+        .map(|addr| addr.is_ipv4())
+        .unwrap_or(true);
+    let peer = tokio::net::lookup_host(server)
+        .await
+        .ok()?
+        .find(|address| address.is_ipv4() == want_ipv4)?;
+    let (request, transaction) = stun::binding_request();
+    socket.send_to(&request, peer).await.ok()?;
+    let mut buffer = [0u8; 512];
+    loop {
+        let (length, from) = socket.recv_from(&mut buffer).await.ok()?;
+        if from != peer {
+            continue;
+        }
+        if let Some(mapped) = stun::parse_response(&buffer[..length], &transaction) {
+            return Some(mapped);
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -871,10 +999,12 @@ fn spawn_tick_loop(
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             ticker.tick().await;
+            let now = elapsed_ms(start);
             let actions = {
                 let mut engine = lock(&engine);
-                engine.tick(elapsed_ms(start))
+                engine.tick(now)
             };
+            shared.refresh_quality(now);
             emit_actions(actions, transport, &shared, callbacks.as_ref(), &net_tx);
         }
     });
@@ -952,7 +1082,7 @@ fn spawn_media(runtime: &Runtime, shared: Arc<Shared>, socket: Arc<UdpSocket>) {
     });
 }
 
-fn spawn_rtp(runtime: &Runtime, socket: Arc<UdpSocket>, shared: Arc<Shared>) {
+fn spawn_rtp(runtime: &Runtime, socket: Arc<UdpSocket>, shared: Arc<Shared>, start: Instant) {
     let receive_socket = Arc::clone(&socket);
     runtime.spawn(async move {
         let mut buffer = [0u8; 2048];
@@ -1026,8 +1156,11 @@ fn spawn_rtp(runtime: &Runtime, socket: Arc<UdpSocket>, shared: Arc<Shared>) {
                             jitter.push_packet(packet.ssrc, sequence, samples);
                         }
                     }
-                    quality.record(packet.sequence);
+                    quality.record(packet.sequence, Instant::now());
                     shared.quality.store(quality.level(), Ordering::Relaxed);
+                    shared
+                        .last_rx_ms
+                        .store(elapsed_ms(start), Ordering::Relaxed);
                     let rx = shared.rx_packets.fetch_add(1, Ordering::Relaxed) + 1;
                     if rx == 1 || (rx - 1) / 250 < rx / 250 {
                         shared.log_stats("live", packet.payload_type);
@@ -1261,17 +1394,31 @@ mod tests {
     }
 
     #[test]
-    fn quality_window_grades_recent_loss() {
+    fn quality_window_grades_loss_and_jitter() {
+        let base = Instant::now();
         let mut clean = QualityWindow::new();
         for sequence in 0..QUALITY_WINDOW_FRAMES as u16 {
-            clean.record(sequence);
+            clean.record(
+                sequence,
+                base + Duration::from_millis(u64::from(sequence) * 20),
+            );
         }
-        assert_eq!(clean.level(), 1);
+        assert_eq!(clean.level(), 4);
 
         let mut lossy = QualityWindow::new();
         for step in 0..QUALITY_WINDOW_FRAMES as u16 {
-            lossy.record(step.wrapping_mul(2));
+            lossy.record(step.wrapping_mul(2), base);
         }
-        assert_eq!(lossy.level(), 3);
+        assert_eq!(lossy.level(), 1);
+
+        let mut jittery = QualityWindow::new();
+        for sequence in 0..QUALITY_WINDOW_FRAMES as u16 {
+            let drift = if sequence % 2 == 0 { 0 } else { 120 };
+            jittery.record(
+                sequence,
+                base + Duration::from_millis(u64::from(sequence) * 20 + drift),
+            );
+        }
+        assert!(jittery.level() < 4, "jitter must not grade as excellent");
     }
 }

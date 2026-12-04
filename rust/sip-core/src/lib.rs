@@ -16,6 +16,7 @@ pub mod rtp;
 pub mod runtime;
 pub mod sdp;
 pub mod sip;
+pub mod stun;
 
 #[cfg(target_os = "android")]
 mod jni_bridge;

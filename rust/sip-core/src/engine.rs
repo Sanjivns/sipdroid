@@ -24,6 +24,8 @@ const DEFAULT_EXPIRES: u32 = 3_600;
 const DEFAULT_USER_AGENT: &str = "Sipdroid/8.1 (rust)";
 /// CRLF keepalive cadence that keeps a UDP NAT binding open while registered.
 const REGISTRATION_KEEPALIVE_MS: u64 = 25_000;
+/// Behind NAT, refresh the registration well before a router pinhole expires.
+const NAT_REGISTRATION_REFRESH_MS: u64 = 90_000;
 const KEEPALIVE_BYTES: &[u8] = b"\r\n\r\n";
 const ALLOW: &str = "INVITE, ACK, CANCEL, BYE, OPTIONS";
 
@@ -339,6 +341,12 @@ impl SipEngine {
         self.config.codec_preference = preference;
     }
 
+    /// Records the STUN-discovered public mapping so the first `REGISTER`
+    /// advertises the real address instead of the RFC1918 LAN address.
+    pub fn set_nat_contact(&mut self, addr: SocketAddr) {
+        self.registration.nat_contact = Some(addr);
+    }
+
     pub fn is_registered(&self) -> bool {
         self.registration.registered
     }
@@ -357,7 +365,9 @@ impl SipEngine {
             self.registration.registered = false;
             return vec![registration_action(false, "Not configured")];
         }
+        let nat_contact = self.registration.nat_contact;
         self.registration = Registration::fresh(&self.config);
+        self.registration.nat_contact = nat_contact;
         self.registration.started = true;
         let mut actions = vec![registration_action(false, "Registering")];
         actions.extend(self.send_registration(now_ms, self.config.expires, None));
@@ -401,7 +411,9 @@ impl SipEngine {
     /// Re-registers immediately with a new Call-ID after a network change.
     pub fn on_network_changed(&mut self, now_ms: u64) -> Vec<EngineAction> {
         let was_registered = self.registration.registered;
+        let nat_contact = self.registration.nat_contact;
         self.registration = Registration::fresh(&self.config);
+        self.registration.nat_contact = nat_contact;
         self.registration.started = true;
         let mut actions = Vec::new();
         if was_registered {
@@ -825,6 +837,10 @@ impl SipEngine {
         let from_tag = self.registration.from_tag.clone();
         let message =
             self.build_register(cseq, &branch, expires, auth.as_ref(), &call_id, &from_tag);
+        log::info!(
+            "SIP TX REGISTER cseq={cseq} expires={expires} Contact={}",
+            message.header("Contact").unwrap_or("-"),
+        );
         let bytes = message.to_bytes();
         let destination = self.config.registrar;
         self.registration.refresh_at = None;
@@ -948,6 +964,11 @@ impl SipEngine {
             self.registration.auth_attempts = 0;
             self.registration.retry_at = None;
             self.registration.retry_attempt = 0;
+            log::info!(
+                "SIP REGISTER 200 OK Contact={} Expires={}",
+                message.header("Contact").unwrap_or("-"),
+                message.header("Expires").unwrap_or("-"),
+            );
             self.learn_nat_contact(&message);
             let expires = registration_expires(&message, self.config.expires);
             if expires == 0 {
@@ -957,8 +978,15 @@ impl SipEngine {
                 return vec![registration_action(false, "Expired")];
             }
             self.registration.expires = expires;
-            let expires_at = now_ms.saturating_add(u64::from(expires) * 800);
-            self.registration.refresh_at = Some(expires_at);
+            // Behind NAT, re-REGISTER every NAT_REGISTRATION_REFRESH_MS so both
+            // the router pinhole and the registrar binding stay fresh for
+            // incoming calls; otherwise refresh at 80% of the granted expiry.
+            let refresh_ms = if self.behind_nat() {
+                (u64::from(expires) * 800).min(NAT_REGISTRATION_REFRESH_MS)
+            } else {
+                u64::from(expires) * 800
+            };
+            self.registration.refresh_at = Some(now_ms.saturating_add(refresh_ms));
             self.registration.keepalive_at = Some(now_ms.saturating_add(REGISTRATION_KEEPALIVE_MS));
             return vec![registration_action(true, "OK")];
         }
@@ -2163,14 +2191,14 @@ impl SipEngine {
             match self.config.transport {
                 Transport::Udp => format!(
                     "SIP/2.0/UDP {}:{};rport;branch={}",
-                    ip_for_uri(self.config.local.ip()),
-                    self.config.local.port(),
+                    ip_for_uri(self.via_ip()),
+                    self.via_port(),
                     branch
                 ),
                 Transport::Tcp => format!(
                     "SIP/2.0/TCP {}:{};branch={}",
-                    ip_for_uri(self.config.local.ip()),
-                    self.config.local.port(),
+                    ip_for_uri(self.via_ip()),
+                    self.via_port(),
                     branch
                 ),
             },
@@ -2255,10 +2283,38 @@ impl SipEngine {
     }
 
     fn local_rtp(&self) -> RtpEndpoint {
+        // Advertise the STUN public IP (the RTP socket keeps its local port);
+        // symmetric RTP latching still pins the real inbound source.
+        let ip = self
+            .registration
+            .nat_contact
+            .map(|contact| contact.ip())
+            .unwrap_or_else(|| self.config.local.ip());
         RtpEndpoint {
-            ip: self.config.local.ip(),
+            ip,
             port: self.config.rtp_port,
         }
+    }
+
+    /// True when the local address is not routable from the registrar, so the
+    /// registration must be refreshed aggressively to hold the NAT pinhole.
+    fn behind_nat(&self) -> bool {
+        self.registration.nat_contact.is_some() || is_private_ip(self.config.local.ip())
+    }
+
+    /// Public address, when STUN/NAT discovery provided one, else the local one.
+    fn via_ip(&self) -> IpAddr {
+        self.registration
+            .nat_contact
+            .map(|contact| contact.ip())
+            .unwrap_or_else(|| self.config.local.ip())
+    }
+
+    fn via_port(&self) -> u16 {
+        self.registration
+            .nat_contact
+            .map(|contact| contact.port())
+            .unwrap_or_else(|| self.config.local.port())
     }
 
     fn contact_uri(&self) -> String {
@@ -2382,6 +2438,20 @@ fn media_from_negotiated(
 /// CRLF keepalive ping/pong (2-4 bytes of CR/LF); never parsed or logged.
 pub(crate) fn is_keepalive(data: &[u8]) -> bool {
     !data.is_empty() && data.len() <= 4 && data.iter().all(|byte| matches!(byte, b'\r' | b'\n'))
+}
+
+/// RFC1918 / CGNAT / loopback / link-local: not routable from the registrar.
+pub(crate) fn is_private_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || (octets[0] == 100 && (64..=127).contains(&octets[1])) // 100.64.0.0/10
+        }
+        IpAddr::V6(v6) => v6.is_loopback() || v6.is_unicast_link_local() || v6.is_unique_local(),
+    }
 }
 
 /// Compact one-line RX summary for release-build diagnostics.
@@ -2547,5 +2617,15 @@ mod tests {
         assert_eq!(quote_display("A \"B\" \\ C"), "A \\\"B\\\" \\\\ C");
         assert_eq!(ip_for_uri("2001:db8::1".parse().unwrap()), "[2001:db8::1]");
         assert_eq!(ip_for_uri("192.0.2.1".parse().unwrap()), "192.0.2.1");
+    }
+
+    #[test]
+    fn detects_nat_unfriendly_local_addresses() {
+        assert!(is_private_ip("192.168.0.110".parse().unwrap()));
+        assert!(is_private_ip("10.0.0.5".parse().unwrap()));
+        assert!(is_private_ip("172.16.4.1".parse().unwrap()));
+        assert!(is_private_ip("100.100.0.1".parse().unwrap())); // CGNAT
+        assert!(!is_private_ip("203.0.113.9".parse().unwrap()));
+        assert!(!is_private_ip("8.8.8.8".parse().unwrap()));
     }
 }

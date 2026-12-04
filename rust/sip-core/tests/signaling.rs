@@ -1,6 +1,7 @@
 use sip_core::engine::{AccountConfig, CallState, EngineAction, SipEngine, Transport};
 use sip_core::sip::{with_tag, Method, SipMessage};
 use sip_core::{Codec, DtmfTone, Sdp};
+use std::net::SocketAddr;
 
 const REGISTRAR: &str = "203.0.113.1:5060";
 const REMOTE: &str = "198.51.100.5:5060";
@@ -177,7 +178,7 @@ a=rtpmap:101 telephone-event/8000\r\n\
 a=recvonly\r\n";
 
 #[test]
-fn register_401_200_refreshes_at_eighty_percent() {
+fn register_401_200_refreshes_behind_nat() {
     let mut engine = engine();
     let actions = engine.register(0);
     assert!(actions.iter().any(|action| matches!(
@@ -245,12 +246,49 @@ fn register_401_200_refreshes_at_eighty_percent() {
     )));
     assert!(engine.is_registered());
 
-    assert!(sends(&engine.tick(480_199)).is_empty());
-    let refresh_actions = engine.tick(480_200);
+    // The LAN address is private, so the refresh is capped to 90 s (from the
+    // 200 OK at t=200) rather than 80% of the granted 600 s expiry.
+    assert!(sends(&engine.tick(90_199)).is_empty());
+    let refresh_actions = engine.tick(90_200);
     let refresh = first_send(&refresh_actions);
     assert_eq!(refresh.method(), Some(&Method::Register));
     assert_eq!(refresh.header("CSeq"), Some("3 REGISTER"));
     assert_eq!(refresh.call_id(), first.call_id());
+}
+
+#[test]
+fn stun_nat_contact_is_used_in_via_and_contact() {
+    let mut engine = engine();
+    let mapped: SocketAddr = "203.0.113.9:62000".parse().unwrap();
+    engine.set_nat_contact(mapped);
+
+    let actions = engine.register(0);
+    let first = first_send(&actions);
+    assert_eq!(first.method(), Some(&Method::Register));
+    assert!(
+        first
+            .header("Contact")
+            .unwrap()
+            .contains("sip:alice@203.0.113.9:62000"),
+        "Contact={:?}",
+        first.header("Contact"),
+    );
+    assert!(
+        first.top_via().unwrap().contains("203.0.113.9:62000"),
+        "Via={:?}",
+        first.top_via(),
+    );
+
+    // The STUN contact survives the reset that register() performs.
+    let success = response(&first, 200, "OK", None, None, &[("Expires", "120")]);
+    engine.handle_message(success, REGISTRAR.parse().unwrap(), 10);
+    let refresh = first_send(&engine.tick(90_010));
+    assert_eq!(refresh.method(), Some(&Method::Register));
+    assert!(refresh
+        .header("Contact")
+        .unwrap()
+        .contains("sip:alice@203.0.113.9:62000"));
+    assert!(refresh.top_via().unwrap().contains("203.0.113.9:62000"));
 }
 
 #[test]

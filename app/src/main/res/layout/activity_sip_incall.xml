@@ -121,7 +121,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:background="@drawable/bg_status_offline"
+            android:background="@drawable/bg_control_pill"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingLeft="10dp"
@@ -130,10 +130,10 @@
             android:paddingBottom="4dp"
             android:visibility="gone">
 
-            <ImageView
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:background="@drawable/dot_red"
+            <org.sipdroid.sipua.SignalBarsView
+                android:id="@+id/quality_bars"
+                android:layout_width="18dp"
+                android:layout_height="14dp"
                 android:contentDescription="@null" />
 
             <TextView
@@ -142,7 +142,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="6dp"
                 android:fontFamily="sans-serif-medium"
-                android:textColor="@color/danger"
+                android:textColor="@color/text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
