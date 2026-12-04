@@ -351,6 +351,12 @@ fn stun_cone_mapping_rejects_symmetric_and_accepts_cone() {
         stun::cone_mapping(local, &[Some(cone), Some(cone)]),
         Some(cone)
     );
+    // Matching mappings with a translated external port are still cone NAT.
+    let translated: SocketAddr = "103.132.181.205:28551".parse().unwrap();
+    assert_eq!(
+        stun::cone_mapping(local, &[Some(translated), Some(translated)]),
+        Some(translated)
+    );
     assert_eq!(
         stun::cone_mapping(local, &[Some(symmetric_a), Some(symmetric_b)]),
         None

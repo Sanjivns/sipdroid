@@ -511,6 +511,11 @@ object SipCallController : SipCallbacks {
 
     override fun onRegistrationState(isRegistered: Boolean, reason: String) {
         Log.i("SipCallController", "onRegistrationState registered=$isRegistered reason=$reason")
+        if (!isRegistered && isNetworkFailure(reason)) {
+            // configure() never reached the registrar; let the next attempt
+            // through even when it lands inside the duplicate window.
+            lastConfigureAt = 0L
+        }
         registered = isRegistered
         registrationReason = reason
         if (isRegistered) {
@@ -523,6 +528,20 @@ object SipCallController : SipCallbacks {
             listener.onRegistrationState(isRegistered, reason)
         }
         updateService()
+    }
+
+    /** True when a failed registration was caused by the network, not by bad config. */
+    private fun isNetworkFailure(reason: String): Boolean {
+        val text = reason.lowercase()
+        if (text == "connecting..." || text == "registering") return false
+        return text.contains("unreachable") ||
+            text.contains("network") ||
+            text.contains("timeout") ||
+            text.contains("timed out") ||
+            text.contains("connection closed") ||
+            text.contains("connection lost") ||
+            text.contains("lookup") ||
+            text.contains("tcp connect")
     }
 
     /** Rebuilds a TCP account after its signaling socket drops, with backoff. */

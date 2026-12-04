@@ -6,7 +6,7 @@
 //! network I/O or a JNI callback.
 
 use std::collections::VecDeque;
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -624,25 +624,6 @@ fn elapsed_ms(start: Instant) -> u64 {
     start.elapsed().as_millis() as u64
 }
 
-/// Reuses a stable local SIP port across restarts so the registrar updates the
-/// same Contact instead of accumulating a graveyard of ephemeral bindings.
-async fn bind_sip_socket(ip: IpAddr) -> Result<UdpSocket, String> {
-    for port in [5062u16, 5064] {
-        match UdpSocket::bind(SocketAddr::new(ip, port)).await {
-            Ok(socket) => {
-                log::info!("SIP UDP using stable local port {port}");
-                return Ok(socket);
-            }
-            Err(error) => {
-                log::info!("SIP UDP local port {port} unavailable: {error}");
-            }
-        }
-    }
-    UdpSocket::bind(SocketAddr::new(ip, 0))
-        .await
-        .map_err(|error| format!("bind SIP socket: {error}"))
-}
-
 async fn setup_network(config: &CoreConfig) -> Result<NetworkSetup, String> {
     let server = normalize_server(&config.server)?;
     let port = if config.port == 0 { 5060 } else { config.port };
@@ -681,7 +662,12 @@ async fn setup_network(config: &CoreConfig) -> Result<NetworkSetup, String> {
 
     let (sip_udp, tcp, local) = match config.transport {
         Transport::Udp => {
-            let socket = bind_sip_socket(local_ip).await?;
+            // Ephemeral ports avoid colliding with router NAT/SIP-ALG state
+            // when the LAN address changes; stale bindings are cleaned with
+            // Contact:* / Expires:0 instead of relying on a fixed port.
+            let socket = UdpSocket::bind(SocketAddr::new(local_ip, 0))
+                .await
+                .map_err(|error| format!("bind SIP socket: {error}"))?;
             let local = socket
                 .local_addr()
                 .map_err(|error| format!("SIP local address: {error}"))?;

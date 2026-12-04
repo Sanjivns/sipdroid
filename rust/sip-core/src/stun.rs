@@ -128,17 +128,19 @@ fn decode_address(
 }
 
 /// Returns the shared mapping when every responding STUN server saw the same
-/// port-preserving (cone) mapping, or `None` for symmetric/port-translating NAT.
+/// cone mapping, or `None` for symmetric NAT.
+///
+/// Two identical observations from different destinations prove cone NAT even
+/// when the external port differs from the local port. A single observation is
+/// only trusted when the port is preserved.
 pub fn cone_mapping(local: SocketAddr, mapped: &[Option<SocketAddr>]) -> Option<SocketAddr> {
-    let mut answers = mapped.iter().flatten();
-    let first = *answers.next()?;
-    if answers.any(|addr| addr.port() != first.port()) {
-        return None;
+    let first = mapped.first().copied().flatten();
+    let second = mapped.get(1).copied().flatten();
+    match (first, second) {
+        (Some(a), Some(b)) => (a == b).then_some(a),
+        (Some(a), None) | (None, Some(a)) => (a.port() == local.port()).then_some(a),
+        (None, None) => None,
     }
-    if first.port() != local.port() {
-        return None;
-    }
-    Some(first)
 }
 
 #[cfg(test)]
@@ -226,6 +228,18 @@ mod tests {
     fn accepts_port_preserving_cone_mappings() {
         let local: SocketAddr = "192.168.0.110:49409".parse().unwrap();
         let public: SocketAddr = "203.0.113.9:49409".parse().unwrap();
+        assert_eq!(
+            cone_mapping(local, &[Some(public), Some(public)]),
+            Some(public)
+        );
+    }
+
+    #[test]
+    fn accepts_matching_cone_mappings_with_a_translated_port() {
+        let local: SocketAddr = "192.168.0.110:49409".parse().unwrap();
+        let public: SocketAddr = "103.132.181.205:28551".parse().unwrap();
+        // Two independent servers agree: cone NAT, even though the external
+        // port differs from the local one.
         assert_eq!(
             cone_mapping(local, &[Some(public), Some(public)]),
             Some(public)
