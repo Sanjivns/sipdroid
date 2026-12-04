@@ -183,6 +183,11 @@ object SipCallController : SipCallbacks {
             port = port,
             transport = transport,
         )
+        Log.i(
+            "SipCallController",
+            "configure user=${normalized.username} server=${normalized.server} " +
+                "port=${normalized.port} transport=${normalized.transport}",
+        )
         saveConfig(
             application,
             normalized.username,
@@ -253,6 +258,7 @@ object SipCallController : SipCallbacks {
     }
 
     fun answer() {
+        Log.i("SipCallController", "answer()")
         val context = appContext
         if (context != null &&
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
@@ -276,6 +282,7 @@ object SipCallController : SipCallbacks {
     }
 
     fun hangup() {
+        Log.i("SipCallController", "hangup()")
         SipNative.hangupCall()
     }
 
@@ -461,6 +468,7 @@ object SipCallController : SipCallbacks {
     }
 
     override fun onRegistrationState(isRegistered: Boolean, reason: String) {
+        Log.i("SipCallController", "onRegistrationState registered=$isRegistered reason=$reason")
         registered = isRegistered
         registrationReason = reason
         if (isRegistered) {
@@ -523,6 +531,7 @@ object SipCallController : SipCallbacks {
 
     override fun onCallState(state: Int, uri: String, name: String, detail: String) {
         val previousState = callState
+        Log.i("SipCallController", "onCallState $previousState -> $state detail=$detail")
         callState = state
         remoteUri = uri
         lastDetail = detail

@@ -1,8 +1,10 @@
 package org.sipdroid.sipua
 
+import android.Manifest
 import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
@@ -31,6 +33,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
     companion object {
         private const val REQ_EXPORT_BACKUP = 2001
         private const val REQ_IMPORT_BACKUP = 2002
+        private const val REQ_NOTIFICATIONS = 2003
         private const val MAX_BACKUP_BYTES = 512 * 1024
     }
 
@@ -47,6 +50,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
     private lateinit var debugLogStatus: TextView
     private lateinit var fullScreenStatus: TextView
     private lateinit var batteryStatus: TextView
+    private lateinit var notificationsStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +69,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
         debugLogStatus = findViewById(R.id.debug_log_status)
         fullScreenStatus = findViewById(R.id.full_screen_intent_status)
         batteryStatus = findViewById(R.id.battery_optimization_status)
+        notificationsStatus = findViewById(R.id.notifications_status)
         findViewById<TextView>(R.id.version_value).text = "v${BuildConfig.VERSION_NAME}"
 
         findViewById<ImageButton>(R.id.back_button).setOnClickListener { finish() }
@@ -106,11 +111,18 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
             updateDeviceStatus()
         }
         findViewById<View>(R.id.share_logs_row).setOnClickListener { SipAppLogs.share(this) }
+        findViewById<View>(R.id.clear_logs_row).setOnClickListener {
+            SipAppLogs.clear(this)
+            updateDeviceStatus()
+        }
         findViewById<View>(R.id.full_screen_intent_row).setOnClickListener {
             openFullScreenIntentSettings()
         }
         findViewById<View>(R.id.battery_optimization_row).setOnClickListener {
             openBatteryOptimizationSettings()
+        }
+        findViewById<View>(R.id.notifications_row).setOnClickListener {
+            openNotificationSettings()
         }
 
         findViewById<View>(R.id.check_update_row).setOnClickListener {
@@ -209,6 +221,19 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
             getColor(if (exempt) R.color.accent_call else R.color.text_secondary),
         )
 
+        val notificationsOn = notifications?.areNotificationsEnabled() == true &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED)
+        notificationsStatus.text = if (notificationsOn) {
+            "Enabled"
+        } else {
+            "Disabled · tap to enable"
+        }
+        notificationsStatus.setTextColor(
+            getColor(if (notificationsOn) R.color.accent_call else R.color.danger),
+        )
+
         if (appLogsSwitch.isChecked != SipAppLogs.isEnabled(this)) {
             appLogsSwitch.isChecked = SipAppLogs.isEnabled(this)
         }
@@ -261,6 +286,33 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
         } catch (_: Exception) {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
+    }
+
+    private fun openNotificationSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
+            return
+        }
+        try {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+            )
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIFICATIONS) updateDeviceStatus()
     }
 
     private fun renderAccounts(

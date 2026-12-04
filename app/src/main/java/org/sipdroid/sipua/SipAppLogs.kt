@@ -18,7 +18,6 @@ object SipAppLogs {
 
     private const val PREFS = "sipdroid_native"
     private const val KEY_ENABLED = "app_log_capture"
-    private const val MAX_BYTES = 2L * 1024 * 1024
 
     @Volatile
     private var process: java.lang.Process? = null
@@ -53,10 +52,9 @@ object SipAppLogs {
         val app = context.applicationContext
         val file = logFile(app)
         file.parentFile?.mkdirs()
-        // shortcut: rotate only between sessions; one session runs until stopped
-        if (file.length() > MAX_BYTES) {
-            runCatching { file.delete() }
-        }
+        // Start every capture session with a clean file so stale legacy logs
+        // from earlier days do not bury the new capture.
+        runCatching { file.delete() }
         try {
             val proc = Runtime.getRuntime().exec(
                 arrayOf("logcat", "-v", "time", "--pid=${android.os.Process.myPid()}"),
@@ -99,6 +97,14 @@ object SipAppLogs {
             thread?.join(500)
         } catch (_: InterruptedException) {
         }
+    }
+
+    /** Stops capture, empties the log file, and resumes capture if it was on. */
+    fun clear(context: Context) {
+        val wasEnabled = isEnabled(context)
+        stop()
+        runCatching { logFile(context).delete() }
+        if (wasEnabled) start(context)
     }
 
     /** Shares the current file; capture may keep running afterwards. */

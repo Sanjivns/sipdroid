@@ -311,7 +311,19 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
     override fun onResume() {
         super.onResume()
         val state = SipCallController.currentCallState()
-        if (state != SipCallController.STATE_IDLE && state != SipCallController.STATE_INCOMING) {
+        if (state == SipCallController.STATE_IDLE) {
+            finish()
+            return
+        }
+        // Re-render on every resume so the incoming controls show whether the
+        // activity was launched from Home or directly by SipCallService.
+        render(
+            state,
+            SipCallController.currentRemoteUri(),
+            SipCallController.currentDisplayName(),
+            SipCallController.currentDetail(),
+        )
+        if (state != SipCallController.STATE_INCOMING) {
             SipCallController.refreshCallService()
         }
     }

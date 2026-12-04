@@ -485,29 +485,33 @@ impl SipEngine {
         let Some(original) = call.original_invite.clone() else {
             return Vec::new();
         };
-        let Some(offer) = call.offer.clone() else {
-            return Vec::new();
+        // `Some` for a normal offer/answer INVITE: negotiate and put the answer
+        // in the 200 OK. `None` for a late-offer INVITE: our 200 OK carries the
+        // offer and the remote's answer arrives later in the ACK.
+        let (body, media) = match call.offer.clone() {
+            Some(offer) => {
+                let Some(negotiated) = self.negotiate_sdp(&offer, Some(call.dest.ip())) else {
+                    return Vec::new();
+                };
+                let local_direction = negotiated.direction.flip();
+                let answer = sdp::build_answer(
+                    self.local_rtp(),
+                    random_u64(),
+                    negotiated.codec,
+                    negotiated.dtmf_payload_type,
+                    local_direction,
+                );
+                (
+                    Some(("application/sdp", answer)),
+                    media_from_negotiated(negotiated, local_direction, call.dest.ip(), false),
+                )
+            }
+            None => (
+                Some(("application/sdp", self.build_offer_sdp(Direction::SendRecv))),
+                None,
+            ),
         };
-        let Some(negotiated) = self.negotiate_sdp(&offer, Some(call.dest.ip())) else {
-            return Vec::new();
-        };
-        let local_direction = negotiated.direction.flip();
-        let local_rtp = self.local_rtp();
-        let answer = sdp::build_answer(
-            local_rtp,
-            random_u64(),
-            negotiated.codec,
-            negotiated.dtmf_payload_type,
-            local_direction,
-        );
-        let response = self.build_response(
-            &original,
-            200,
-            "OK",
-            Some(&call.local_tag),
-            Some(("application/sdp", answer)),
-        );
-        let media = media_from_negotiated(negotiated, local_direction, call.dest.ip(), false);
+        let response = self.build_response(&original, 200, "OK", Some(&call.local_tag), body);
         let destination = call.dest;
         let response_bytes = response.to_bytes();
         let Some(mut call) = self.call.take() else {
@@ -672,10 +676,20 @@ impl SipEngine {
         source: SocketAddr,
         now_ms: u64,
     ) -> Vec<EngineAction> {
+        // CRLF keepalives (RFC 5626) are not SIP messages; ignore them quietly.
+        if is_keepalive(data) {
+            return Vec::new();
+        }
         match SipMessage::parse(data) {
-            Ok(message) => self.handle_message(message, source, now_ms),
+            Ok(message) => {
+                log_rx(&message, source);
+                self.handle_message(message, source, now_ms)
+            }
             Err(error) => {
-                log::debug!("dropping malformed SIP datagram from {source}: {error}");
+                log::warn!(
+                    "SIP RX parse error from {source} ({}B): {error}",
+                    data.len()
+                );
                 Vec::new()
             }
         }
@@ -1512,7 +1526,12 @@ impl SipEngine {
         }
 
         let fallback = Some(source.ip());
-        let offer = if sdp_content(&message) {
+        // RFC 3261 allows a late-offer INVITE: an empty body means the caller
+        // expects our SDP offer in the 200 OK. Only a body that is present but
+        // not usable SDP is rejected with 488.
+        let offer = if message.body.is_empty() {
+            None
+        } else if sdp_content(&message) {
             match Sdp::parse(&message.body_string()) {
                 Ok(offer) if self.negotiate_sdp(&offer, fallback).is_some() => Some(offer),
                 _ => {
@@ -1575,7 +1594,8 @@ impl SipEngine {
             awaiting_ack: false,
         };
 
-        let trying = self.build_response(&message, 100, "Trying", Some(&local_tag), None);
+        // RFC 3261 §8.2.6.2: the 100 Trying To header must not carry a tag.
+        let trying = self.build_response(&message, 100, "Trying", None, None);
         let ringing = self.build_response(&message, 180, "Ringing", Some(&local_tag), None);
         let actions = vec![
             EngineAction::Send {
@@ -1681,16 +1701,48 @@ impl SipEngine {
     }
 
     fn handle_ack(&mut self, message: SipMessage, source: SocketAddr) -> Vec<EngineAction> {
-        if let (Some(call), Some(cseq)) = (&mut self.call, message.cseq()) {
-            if message.call_id() == Some(call.call_id.as_str())
-                && call.remote_invite_cseq == cseq.number
-                && cseq.method == Method::Ack
-            {
-                call.awaiting_ack = false;
-                call.dest = source;
+        let Some(cseq) = message.cseq() else {
+            return Vec::new();
+        };
+        let matches = self
+            .call
+            .as_ref()
+            .map(|call| {
+                message.call_id() == Some(call.call_id.as_str())
+                    && call.remote_invite_cseq == cseq.number
+                    && cseq.method == Method::Ack
+            })
+            .unwrap_or(false);
+        if !matches {
+            return Vec::new();
+        }
+        // Negotiate any late-offer answer before mutating the call, so the
+        // engine is only borrowed immutably here.
+        let late_answer = if sdp_content(&message) {
+            Sdp::parse(&message.body_string())
+                .ok()
+                .and_then(|sdp| self.negotiate_sdp(&sdp, Some(source.ip())))
+        } else {
+            None
+        };
+        let call = self.call.as_mut().expect("call exists");
+        call.awaiting_ack = false;
+        call.dest = source;
+        let mut actions = Vec::new();
+        // A late-offer call answered with our offer in the 200 OK starts media
+        // here, when the remote's SDP answer arrives in the ACK.
+        if call.media.is_none() && call.state == CallState::Active {
+            if let Some(negotiated) = late_answer {
+                let direction = negotiated.direction.flip();
+                if let Some(media) =
+                    media_from_negotiated(negotiated, direction, source.ip(), false)
+                {
+                    actions.push(media_action(&media));
+                    call.media = Some(media);
+                }
             }
         }
-        Vec::new()
+        actions
     }
 
     fn handle_bye(&mut self, message: SipMessage, source: SocketAddr) -> Vec<EngineAction> {
@@ -1816,6 +1868,9 @@ impl SipEngine {
         if message.top_via().is_none() {
             return Vec::new();
         }
+        if message.method() == Some(&Method::Invite) {
+            log::warn!("SIP incoming INVITE rejected (400 Bad Request) from {source}");
+        }
         let response = self.build_response(message, 400, "Bad Request", None, None);
         vec![EngineAction::Send {
             destination: source,
@@ -1833,6 +1888,9 @@ impl SipEngine {
         tag: Option<&str>,
         body: Option<(&str, String)>,
     ) -> Vec<EngineAction> {
+        if request.method() == Some(&Method::Invite) {
+            log::warn!("SIP incoming INVITE rejected ({code} {reason}) from {source}");
+        }
         let response = self.build_response(request, code, reason, tag, body);
         vec![EngineAction::Send {
             destination: source,
@@ -2319,6 +2377,29 @@ fn media_from_negotiated(
         direction,
         early,
     })
+}
+
+/// CRLF keepalive ping/pong (2-4 bytes of CR/LF); never parsed or logged.
+pub(crate) fn is_keepalive(data: &[u8]) -> bool {
+    !data.is_empty() && data.len() <= 4 && data.iter().all(|byte| matches!(byte, b'\r' | b'\n'))
+}
+
+/// Compact one-line RX summary for release-build diagnostics.
+fn log_rx(message: &SipMessage, source: SocketAddr) {
+    let call_id = message.call_id().unwrap_or("-");
+    let cseq = message
+        .cseq()
+        .map(|cseq| format!("{} {}", cseq.number, cseq.method))
+        .unwrap_or_else(|| "-".to_string());
+    match &message.start {
+        StartLine::Request { method, uri } => log::info!(
+            "SIP RX {method} {uri} from {source} Call-ID={call_id} CSeq={cseq} len={}",
+            message.body.len()
+        ),
+        StartLine::Response { code, reason } => {
+            log::info!("SIP RX {code} {reason} from {source} Call-ID={call_id} CSeq={cseq}")
+        }
+    }
 }
 
 fn sdp_content(message: &SipMessage) -> bool {

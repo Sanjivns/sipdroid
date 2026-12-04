@@ -1,6 +1,8 @@
 package org.sipdroid.sipua
 
 import android.Manifest
+import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,6 +18,7 @@ import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 
 /**
  * One foreground service for the whole account lifetime.
@@ -27,6 +30,7 @@ import android.os.PowerManager
 class SipCallService : Service() {
 
     companion object {
+        private const val TAG = "SipCallService"
         const val CHANNEL_STATUS = "sip_status"
         const val CHANNEL_INCOMING = "sip_incoming_call"
         const val CHANNEL_ONGOING = "sip_ongoing_call"
@@ -185,6 +189,7 @@ class SipCallService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val manager = getSystemService(NotificationManager::class.java)
+        Log.i(TAG, "onStartCommand action=${intent?.action}")
         when (intent?.action) {
             ACTION_STATUS -> {
                 releaseCallWakeLock()
@@ -205,6 +210,7 @@ class SipCallService : Service() {
                 manager?.cancel(NOTIFICATION_CALL)
                 val caller = intent.getStringExtra(EXTRA_CALLER).orEmpty()
                 val incoming = intent.getBooleanExtra(EXTRA_INCOMING, false)
+                Log.i(TAG, "incoming=$incoming callerPresent=${caller.isNotBlank()}")
                 val notification = callNotification(caller, incoming)
                 if (incoming) {
                     // Keep the ringtone looping until answered, declined or
@@ -216,6 +222,9 @@ class SipCallService : Service() {
                     notification,
                     includeMicrophone = !incoming,
                 )
+                if (incoming) {
+                    showIncomingCallUi()
+                }
             }
             ACTION_ANSWER -> {
                 SipCallController.answer()
@@ -231,6 +240,46 @@ class SipCallService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    /**
+     * Brings the in-call UI forward for an incoming call when the process is
+     * visible, or over the lock screen when full-screen intents are allowed.
+     * The CallStyle notification remains the fallback when neither holds.
+     */
+    private fun showIncomingCallUi() {
+        val notificationsEnabled =
+            getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+        Log.i(TAG, "areNotificationsEnabled=$notificationsEnabled")
+        val foreground = isProcessForeground()
+        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        if (!foreground && !(locked && canUseFullScreenIntent())) return
+        try {
+            startActivity(
+                Intent(this, SipInCallActivity::class.java)
+                    .setAction("org.sipdroid.sipua.action.INCOMING_CALL")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+            Log.i(TAG, "launched SipInCallActivity foreground=$foreground locked=$locked")
+        } catch (error: Exception) {
+            Log.w(TAG, "incoming call UI launch failed: ${error.message}")
+        }
+    }
+
+    private fun isProcessForeground(): Boolean {
+        val manager = getSystemService(ActivityManager::class.java) ?: return false
+        val pid = android.os.Process.myPid()
+        return manager.runningAppProcesses?.any {
+            it.pid == pid &&
+                it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        } == true
+    }
+
+    private fun canUseFullScreenIntent(): Boolean {
+        val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == true
+        Log.i(TAG, "canUseFullScreenIntent=$allowed")
+        return allowed
     }
 
     private fun acquireCallWakeLock() {
@@ -274,7 +323,8 @@ class SipCallService : Service() {
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
                 )
                 return
-            } catch (_: SecurityException) {
+            } catch (error: SecurityException) {
+                Log.w(TAG, "startForeground with microphone type failed: ${error.message}")
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

@@ -741,6 +741,66 @@ fn incoming_call_answers_and_hangs_up() {
 }
 
 #[test]
+fn incoming_late_offer_invite_completes_with_sdp_in_ack() {
+    let mut engine = engine();
+    // A late-offer INVITE has no SDP body: we answer with our own offer.
+    let invite = request(
+        Method::Invite,
+        "sip:alice@192.168.1.10:5060",
+        "\"Bob\" <sip:bob@example.com>;tag=remote-tag",
+        "<sip:alice@example.com>",
+        "incoming-late-1",
+        7,
+        None,
+    );
+    let actions = engine.handle_message(invite, REMOTE.parse().unwrap(), 100);
+    assert!(has_call_state(&actions, CallState::Incoming));
+    let responses = sends(&actions);
+    let trying = responses
+        .iter()
+        .find(|message| message.status_code() == Some(100))
+        .expect("100 Trying");
+    // RFC 3261 §8.2.6.2: the Trying To header carries no tag.
+    assert!(!trying.header("To").unwrap().contains(";tag="));
+    assert!(responses
+        .iter()
+        .any(|message| message.status_code() == Some(180)));
+
+    let actions = engine.answer_call();
+    let ok = first_send(&actions);
+    assert_eq!(ok.status_code(), Some(200));
+    assert!(ok.body_string().contains("v=0"));
+    assert!(ok.body_string().contains("a=sendrecv"));
+    assert!(has_call_state(&actions, CallState::Active));
+    assert!(
+        !actions
+            .iter()
+            .any(|action| matches!(action, EngineAction::MediaStarted { .. })),
+        "late-offer media must wait for the ACK answer"
+    );
+
+    // The remote's SDP answer arrives in the ACK, where media starts.
+    let ack = request(
+        Method::Ack,
+        "sip:alice@192.168.1.10:5060",
+        "<sip:bob@example.com>;tag=remote-tag",
+        "<sip:alice@example.com>;tag=local",
+        "incoming-late-1",
+        7,
+        Some(("application/sdp", OFFER)),
+    );
+    let actions = engine.handle_message(ack, REMOTE.parse().unwrap(), 300);
+    assert!(actions.iter().any(|action| matches!(
+        action,
+        EngineAction::MediaStarted {
+            early: false,
+            remote,
+            ..
+        } if remote.port == 5000
+    )));
+}
+
+#[test]
 fn incoming_answer_200_ok_carries_the_registered_nat_contact() {
     let mut engine = engine();
     let actions = engine.register(0);

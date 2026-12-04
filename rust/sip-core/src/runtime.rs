@@ -20,7 +20,7 @@ use tokio::time::{interval, MissedTickBehavior};
 
 use crate::codec::{CodecPreference, FRAME_SAMPLES};
 use crate::dtmf::DtmfEvent;
-use crate::engine::{AccountConfig, EngineAction, SipEngine, Transport};
+use crate::engine::{is_keepalive, AccountConfig, EngineAction, SipEngine, Transport};
 use crate::jitter::JitterBuffer;
 use crate::pcm_ring::PcmRing;
 use crate::rtp::{RtpEndpoint, RtpPacket};
@@ -609,6 +609,11 @@ async fn setup_network(config: &CoreConfig) -> Result<NetworkSetup, String> {
         }
     };
 
+    match config.transport {
+        Transport::Udp => log::info!("SIP UDP bound local={local} registrar={registrar}"),
+        Transport::Tcp => log::info!("SIP TCP connected local={local} registrar={registrar}"),
+    }
+
     let rtp = UdpSocket::bind(any)
         .await
         .map_err(|error| format!("bind RTP socket: {error}"))?;
@@ -699,7 +704,7 @@ fn spawn_udp_receiver(
                         &net_tx,
                     );
                 }
-                Err(error) => log::debug!("SIP UDP receive: {error}"),
+                Err(error) => log::warn!("SIP UDP receive: {error}"),
             }
         }
     });
@@ -709,7 +714,7 @@ async fn udp_sender(socket: Arc<UdpSocket>, mut receiver: UnboundedReceiver<NetC
     while let Some(command) = receiver.recv().await {
         if let NetCommand::Udp { bytes, destination } = command {
             if let Err(error) = socket.send_to(&bytes, destination).await {
-                log::debug!("SIP UDP send to {destination}: {error}");
+                log::warn!("SIP UDP send to {destination}: {error}");
             }
         }
     }
@@ -731,7 +736,7 @@ fn spawn_tcp_receiver(
         let mut chunk = [0u8; 4096];
         loop {
             if let Err(error) = stream.readable().await {
-                log::debug!("SIP TCP readable: {error}");
+                log::warn!("SIP TCP readable: {error}");
                 break;
             }
             match stream.try_read(&mut chunk) {
@@ -762,7 +767,7 @@ fn spawn_tcp_receiver(
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => continue,
                 Err(error) => {
-                    log::debug!("SIP TCP read: {error}");
+                    log::warn!("SIP TCP read: {error}");
                     callbacks.on_registration_state(false, "Connection lost");
                     break;
                 }
@@ -779,7 +784,7 @@ async fn tcp_sender(stream: Arc<TcpStream>, mut receiver: UnboundedReceiver<NetC
         let mut offset = 0;
         while offset < bytes.len() {
             if let Err(error) = stream.writable().await {
-                log::debug!("SIP TCP writable: {error}");
+                log::warn!("SIP TCP writable: {error}");
                 return;
             }
             match stream.try_write(&bytes[offset..]) {
@@ -787,7 +792,7 @@ async fn tcp_sender(stream: Arc<TcpStream>, mut receiver: UnboundedReceiver<NetC
                 Ok(written) => offset += written,
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => continue,
                 Err(error) => {
-                    log::debug!("SIP TCP write: {error}");
+                    log::warn!("SIP TCP write: {error}");
                     return;
                 }
             }
@@ -841,6 +846,15 @@ fn content_length(headers: &str) -> Option<usize> {
         }
     }
     None
+}
+
+/// First line of a SIP message (start line only); never exposes header values.
+fn first_line(bytes: &[u8]) -> String {
+    let end = bytes
+        .windows(2)
+        .position(|pair| pair == b"\r\n")
+        .unwrap_or(bytes.len());
+    String::from_utf8_lossy(&bytes[..end.min(200)]).into_owned()
 }
 
 fn spawn_tick_loop(
@@ -1037,6 +1051,9 @@ fn emit_actions(
             EngineAction::Send {
                 destination, bytes, ..
             } => {
+                if !is_keepalive(&bytes) {
+                    log::info!("SIP TX {} -> {destination}", first_line(&bytes));
+                }
                 let command = match transport {
                     Transport::Udp => NetCommand::Udp { bytes, destination },
                     Transport::Tcp => NetCommand::Tcp { bytes },
