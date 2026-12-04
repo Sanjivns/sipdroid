@@ -103,7 +103,17 @@ fn registers_and_places_a_call_over_real_udp() {
     )
     .expect("start core");
 
-    let (register, source) = receive(&server, Method::Register);
+    let (mut register, mut source) = receive(&server, Method::Register);
+    if register.header("Contact") == Some("*") {
+        // RFC 3261 stale-binding cleanup: acknowledge it, then answer the real
+        // REGISTER that follows.
+        server
+            .send_to(&response(&register, 200, "OK").to_bytes(), source)
+            .unwrap();
+        let (next, next_source) = receive(&server, Method::Register);
+        register = next;
+        source = next_source;
+    }
     server
         .send_to(&response(&register, 200, "OK").to_bytes(), source)
         .unwrap();

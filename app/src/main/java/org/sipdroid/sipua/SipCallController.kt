@@ -58,6 +58,7 @@ object SipCallController : SipCallbacks {
     private const val KEY_PORT = "port"
     private const val KEY_TRANSPORT = "transport"
     private const val KEY_PROTOCOL = "protocol"
+    private const val CONFIGURE_DEDUP_MS = 2_000L
 
     private val listeners = CopyOnWriteArrayList<Listener>()
     private val executor = Executors.newSingleThreadExecutor { Thread(it, "sip-config") }
@@ -144,6 +145,12 @@ object SipCallController : SipCallbacks {
     @Volatile
     private var tcpReconnectPending = false
 
+    @Volatile
+    private var lastConfigureSignature: String? = null
+
+    @Volatile
+    private var lastConfigureAt = 0L
+
     fun initialize(context: Context) {
         synchronized(this) {
             if (initialized) return
@@ -189,6 +196,27 @@ object SipCallController : SipCallbacks {
             "configure user=${normalized.username} server=${normalized.server} " +
                 "port=${normalized.port} transport=${normalized.transport}",
         )
+        // Settings and switches can fire configure twice within a second;
+        // re-registering the same account would orphan the previous binding.
+        val signature = buildString {
+            append(normalized.username).append('\u0000')
+            append(normalized.password.hashCode()).append('\u0000')
+            append(normalized.server).append('\u0000')
+            append(normalized.port).append('\u0000')
+            append(normalized.transport).append('\u0000')
+            append(stunEnabled(application))
+        }
+        synchronized(this) {
+            val now = SystemClock.elapsedRealtime()
+            if (signature == lastConfigureSignature &&
+                now - lastConfigureAt < CONFIGURE_DEDUP_MS
+            ) {
+                Log.i("SipCallController", "configure skipped: duplicate within 2s")
+                return
+            }
+            lastConfigureSignature = signature
+            lastConfigureAt = now
+        }
         saveConfig(
             application,
             normalized.username,

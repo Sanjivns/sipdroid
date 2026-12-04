@@ -6,7 +6,7 @@
 //! network I/O or a JNI callback.
 
 use std::collections::VecDeque;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -392,7 +392,7 @@ struct NetworkSetup {
 }
 
 pub struct NativeCore {
-    runtime: Option<Runtime>,
+    runtime: Mutex<Option<Runtime>>,
     engine: Arc<Mutex<SipEngine>>,
     shared: Arc<Shared>,
     net_tx: UnboundedSender<NetCommand>,
@@ -468,7 +468,7 @@ impl NativeCore {
         spawn_media(&runtime, Arc::clone(&shared), rtp_socket);
 
         let core = Self {
-            runtime: Some(runtime),
+            runtime: Mutex::new(Some(runtime)),
             engine,
             shared,
             net_tx,
@@ -587,6 +587,14 @@ impl NativeCore {
         elapsed_ms(self.start)
     }
 
+    /// Waits briefly for queued sends (e.g. a final Expires: 0) and releases
+    /// the SIP socket before a replacement core binds the same preferred port.
+    pub fn shutdown(&self) {
+        if let Some(runtime) = lock(&self.runtime).take() {
+            runtime.shutdown_timeout(Duration::from_millis(200));
+        }
+    }
+
     fn emit(&self, actions: Vec<EngineAction>) {
         emit_actions(
             actions,
@@ -600,7 +608,7 @@ impl NativeCore {
 
 impl Drop for NativeCore {
     fn drop(&mut self) {
-        if let Some(runtime) = self.runtime.take() {
+        if let Some(runtime) = lock(&self.runtime).take() {
             runtime.shutdown_background();
         }
     }
@@ -614,6 +622,25 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn elapsed_ms(start: Instant) -> u64 {
     start.elapsed().as_millis() as u64
+}
+
+/// Reuses a stable local SIP port across restarts so the registrar updates the
+/// same Contact instead of accumulating a graveyard of ephemeral bindings.
+async fn bind_sip_socket(ip: IpAddr) -> Result<UdpSocket, String> {
+    for port in [5062u16, 5064] {
+        match UdpSocket::bind(SocketAddr::new(ip, port)).await {
+            Ok(socket) => {
+                log::info!("SIP UDP using stable local port {port}");
+                return Ok(socket);
+            }
+            Err(error) => {
+                log::info!("SIP UDP local port {port} unavailable: {error}");
+            }
+        }
+    }
+    UdpSocket::bind(SocketAddr::new(ip, 0))
+        .await
+        .map_err(|error| format!("bind SIP socket: {error}"))
 }
 
 async fn setup_network(config: &CoreConfig) -> Result<NetworkSetup, String> {
@@ -654,9 +681,7 @@ async fn setup_network(config: &CoreConfig) -> Result<NetworkSetup, String> {
 
     let (sip_udp, tcp, local) = match config.transport {
         Transport::Udp => {
-            let socket = UdpSocket::bind(SocketAddr::new(local_ip, 0))
-                .await
-                .map_err(|error| format!("bind SIP socket: {error}"))?;
+            let socket = bind_sip_socket(local_ip).await?;
             let local = socket
                 .local_addr()
                 .map_err(|error| format!("SIP local address: {error}"))?;

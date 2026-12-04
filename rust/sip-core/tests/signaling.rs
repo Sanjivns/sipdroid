@@ -1,4 +1,6 @@
-use sip_core::engine::{AccountConfig, CallState, EngineAction, SipEngine, Transport};
+use sip_core::engine::{
+    AccountConfig, CallState, EngineAction, SipEngine, Transport, DEFAULT_EXPIRES,
+};
 use sip_core::sip::{with_tag, Method, SipMessage};
 use sip_core::{stun, Codec, DtmfTone, Sdp};
 use std::net::SocketAddr;
@@ -18,10 +20,20 @@ fn account() -> AccountConfig {
     )
     .with_rtp_port(4000)
     .with_expires(600)
+    // Most tests exercise the normal REGISTER flow; stale cleanup is tested
+    // separately with clear_stale_bindings enabled.
+    .with_clear_stale_bindings(false)
 }
 
 fn engine() -> SipEngine {
     SipEngine::new(account())
+}
+
+fn clearing_engine() -> SipEngine {
+    let account = account()
+        .with_expires(DEFAULT_EXPIRES)
+        .with_clear_stale_bindings(true);
+    SipEngine::new(account)
 }
 
 fn sends(actions: &[EngineAction]) -> Vec<SipMessage> {
@@ -344,6 +356,96 @@ fn stun_cone_mapping_rejects_symmetric_and_accepts_cone() {
         None
     );
     assert_eq!(stun::cone_mapping(local, &[Some(symmetric_a), None]), None);
+}
+
+#[test]
+fn register_clears_stale_bindings_then_registers() {
+    let mut engine = clearing_engine();
+    let actions = engine.register(0);
+    let clear = first_send(&actions);
+    assert_eq!(clear.method(), Some(&Method::Register));
+    assert_eq!(clear.header("Contact"), Some("*"));
+    assert_eq!(clear.header("Expires"), Some("0"));
+    // Old Sipdroid 7.1 REGISTER From form: no quoted display name.
+    assert!(clear
+        .header("From")
+        .unwrap()
+        .starts_with("<sip:alice@sip.example.com>;tag="));
+
+    let ok = response(&clear, 200, "OK", None, None, &[]);
+    let actions = engine.handle_message(ok, REGISTRAR.parse().unwrap(), 10);
+    let register = first_send(&actions);
+    assert_eq!(register.method(), Some(&Method::Register));
+    assert_eq!(register.header("Expires"), Some("120"));
+    assert!(register
+        .header("Contact")
+        .unwrap()
+        .contains("sip:alice@192.168.1.10:5060"));
+
+    let ok = response(&register, 200, "OK", None, None, &[("Expires", "120")]);
+    let actions = engine.handle_message(ok, REGISTRAR.parse().unwrap(), 20);
+    assert!(actions.iter().any(|action| matches!(
+        action,
+        EngineAction::Registration {
+            registered: true,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn register_clear_handles_auth_challenge() {
+    let mut engine = clearing_engine();
+    let clear = first_send(&engine.register(0));
+    let challenge = response(
+        &clear,
+        401,
+        "Unauthorized",
+        None,
+        None,
+        &[(
+            "WWW-Authenticate",
+            "Digest realm=\"sip.example.com\", nonce=\"nonce-1\", qop=\"auth\", algorithm=MD5",
+        )],
+    );
+    let actions = engine.handle_message(challenge, REGISTRAR.parse().unwrap(), 10);
+    let authed = first_send(&actions);
+    assert_eq!(authed.header("Contact"), Some("*"));
+    assert_eq!(authed.header("Expires"), Some("0"));
+    assert!(authed
+        .header("Authorization")
+        .unwrap()
+        .starts_with("Digest "));
+
+    let ok = response(&authed, 200, "OK", None, None, &[]);
+    let actions = engine.handle_message(ok, REGISTRAR.parse().unwrap(), 20);
+    let register = first_send(&actions);
+    assert_eq!(register.header("Expires"), Some("120"));
+    assert!(register
+        .header("Contact")
+        .unwrap()
+        .contains("sip:alice@192.168.1.10:5060"));
+}
+
+#[test]
+fn register_clear_falls_back_when_contact_star_rejected() {
+    let mut engine = clearing_engine();
+    let clear = first_send(&engine.register(0));
+    assert_eq!(clear.header("Contact"), Some("*"));
+    let rejected = response(&clear, 403, "Forbidden", None, None, &[]);
+    let actions = engine.handle_message(rejected, REGISTRAR.parse().unwrap(), 10);
+    let register = first_send(&actions);
+    assert_eq!(register.method(), Some(&Method::Register));
+    assert_eq!(register.header("Expires"), Some("120"));
+    assert!(register
+        .header("Contact")
+        .unwrap()
+        .contains("sip:alice@192.168.1.10:5060"));
+}
+
+#[test]
+fn default_registration_expiry_is_short() {
+    assert_eq!(DEFAULT_EXPIRES, 120);
 }
 
 #[test]

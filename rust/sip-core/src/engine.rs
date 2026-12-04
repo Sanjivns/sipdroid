@@ -20,7 +20,8 @@ use crate::sip::{
 const T1_MS: u64 = 500;
 const T2_MS: u64 = 4_000;
 const TRANSACTION_TIMEOUT_MS: u64 = 32_000;
-const DEFAULT_EXPIRES: u32 = 3_600;
+/// Default registration lifetime; short so abandoned bindings expire quickly.
+pub const DEFAULT_EXPIRES: u32 = 120;
 const DEFAULT_USER_AGENT: &str = "Sipdroid/8.1 (rust)";
 /// CRLF keepalive cadence that keeps a UDP NAT binding open while registered.
 const REGISTRATION_KEEPALIVE_MS: u64 = 25_000;
@@ -83,6 +84,9 @@ pub struct AccountConfig {
     /// Opt-in STUN NAT discovery (default off; some NATs need server-side
     /// traversal instead of a discovered mapping).
     pub stun_enabled: bool,
+    /// Send an RFC 3261 Contact:* / Expires:0 cleanup before the first
+    /// REGISTER of a fresh configuration.
+    pub clear_stale_bindings: bool,
 }
 
 impl AccountConfig {
@@ -112,6 +116,7 @@ impl AccountConfig {
             user_agent: DEFAULT_USER_AGENT.to_string(),
             codec_preference: CodecPreference::Auto,
             stun_enabled: false,
+            clear_stale_bindings: true,
         }
     }
 
@@ -137,6 +142,11 @@ impl AccountConfig {
 
     pub fn with_stun_enabled(mut self, stun_enabled: bool) -> Self {
         self.stun_enabled = stun_enabled;
+        self
+    }
+
+    pub fn with_clear_stale_bindings(mut self, clear_stale_bindings: bool) -> Self {
+        self.clear_stale_bindings = clear_stale_bindings;
         self
     }
 
@@ -249,6 +259,8 @@ struct Registration {
     auth: DigestAuth,
     auth_attempts: u8,
     nat_contact: Option<SocketAddr>,
+    /// True while the Contact:* / Expires:0 cleanup transaction is in flight.
+    clearing: bool,
 }
 
 impl Registration {
@@ -270,6 +282,7 @@ impl Registration {
             auth: DigestAuth::default(),
             auth_attempts: 0,
             nat_contact: None,
+            clearing: false,
         }
     }
 }
@@ -375,11 +388,16 @@ impl SipEngine {
             return vec![registration_action(false, "Not configured")];
         }
         let nat_contact = self.registration.nat_contact;
+        let clear = self.config.clear_stale_bindings;
         self.registration = Registration::fresh(&self.config);
         self.registration.nat_contact = nat_contact;
         self.registration.started = true;
         let mut actions = vec![registration_action(false, "Registering")];
-        actions.extend(self.send_registration(now_ms, self.config.expires, None));
+        if clear {
+            actions.extend(self.send_stale_clear(now_ms, None));
+        } else {
+            actions.extend(self.send_registration(now_ms, self.config.expires, None));
+        }
         actions
     }
 
@@ -394,6 +412,7 @@ impl SipEngine {
             // Keep the transaction alive so a 401/407 challenge can be
             // answered and retried with Expires: 0.
             self.registration.unregistering = true;
+            self.registration.clearing = false;
             self.registration.registered = false;
             self.registration.refresh_at = None;
             self.registration.retry_at = None;
@@ -421,6 +440,7 @@ impl SipEngine {
     pub fn on_network_changed(&mut self, now_ms: u64) -> Vec<EngineAction> {
         let was_registered = self.registration.registered;
         let nat_contact = self.registration.nat_contact;
+        let clear = self.config.clear_stale_bindings;
         self.registration = Registration::fresh(&self.config);
         self.registration.nat_contact = nat_contact;
         self.registration.started = true;
@@ -432,7 +452,11 @@ impl SipEngine {
             actions.push(registration_action(false, "Not configured"));
             return actions;
         }
-        actions.extend(self.send_registration(now_ms, self.config.expires, None));
+        if clear {
+            actions.extend(self.send_stale_clear(now_ms, None));
+        } else {
+            actions.extend(self.send_registration(now_ms, self.config.expires, None));
+        }
         actions
     }
 
@@ -732,6 +756,7 @@ impl SipEngine {
         if registration_timeout {
             self.registration.tx = None;
             self.registration.refresh_at = None;
+            self.registration.clearing = false;
             if self.registration.unregistering {
                 self.registration.unregistering = false;
                 self.registration.started = false;
@@ -833,6 +858,40 @@ impl SipEngine {
         actions
     }
 
+    /// RFC 3261 §10.2.2: remove every binding for this AOR before adding ours.
+    /// Any final response (including 400/403 from servers that reject it) is
+    /// treated as "cleanup attempted", and the normal REGISTER follows.
+    fn send_stale_clear(
+        &mut self,
+        now_ms: u64,
+        auth: Option<(String, String)>,
+    ) -> Vec<EngineAction> {
+        let branch = new_branch();
+        self.registration.cseq = self.registration.cseq.saturating_add(1);
+        let cseq = self.registration.cseq;
+        let call_id = self.registration.call_id.clone();
+        let from_tag = self.registration.from_tag.clone();
+        let message = self.build_stale_clear(cseq, &branch, auth.as_ref(), &call_id, &from_tag);
+        log::info!("SIP TX REGISTER (clear stale bindings) cseq={cseq} Contact=* Expires=0");
+        let bytes = message.to_bytes();
+        let destination = self.config.registrar;
+        self.registration.requested_expires = 0;
+        self.registration.clearing = true;
+        self.registration.tx = Some(Transaction::new(
+            call_id,
+            cseq,
+            Method::Register,
+            destination,
+            bytes.clone(),
+            now_ms,
+        ));
+        vec![EngineAction::Send {
+            destination,
+            transport: self.config.transport,
+            bytes,
+        }]
+    }
+
     fn send_registration(
         &mut self,
         now_ms: u64,
@@ -876,6 +935,7 @@ impl SipEngine {
         self.registration.retry_attempt = self.registration.retry_attempt.saturating_add(1);
         self.registration.retry_at = Some(now_ms.saturating_add(delay));
         self.registration.keepalive_at = None;
+        self.registration.clearing = false;
         vec![registration_action(false, reason)]
     }
 
@@ -958,6 +1018,22 @@ impl SipEngine {
         }
         self.registration.tx = None;
 
+        if self.registration.clearing {
+            self.registration.clearing = false;
+            self.registration.auth_attempts = 0;
+            if (200..300).contains(&code) {
+                log::info!(
+                    "SIP REGISTER 200 OK (clear) Contacts=[{}]",
+                    message.headers("Contact").join(", ")
+                );
+            } else {
+                log::info!("SIP REGISTER cleanup rejected ({code} {reason}); registering normally");
+            }
+            // The cleanup only needs to be attempted; the normal registration
+            // goes out regardless of whether the server supports Contact: *.
+            return self.send_registration(now_ms, self.config.expires, None);
+        }
+
         if (200..300).contains(&code) {
             if self.registration.unregistering {
                 self.registration.unregistering = false;
@@ -974,8 +1050,9 @@ impl SipEngine {
             self.registration.retry_at = None;
             self.registration.retry_attempt = 0;
             log::info!(
-                "SIP REGISTER 200 OK Contact={} Expires={}",
+                "SIP REGISTER 200 OK Contact={} Contacts=[{}] Expires={}",
                 message.header("Contact").unwrap_or("-"),
+                message.headers("Contact").join(", "),
                 message.header("Expires").unwrap_or("-"),
             );
             self.learn_nat_contact(&message);
@@ -1027,7 +1104,7 @@ impl SipEngine {
         now_ms: u64,
     ) -> Vec<EngineAction> {
         if self.registration.auth_attempts >= 2 {
-            return self.registration_auth_failure("Authentication failed");
+            return self.registration_auth_failure("Authentication failed", now_ms);
         }
         let header_name = if code == 407 {
             "Proxy-Authenticate"
@@ -1035,7 +1112,7 @@ impl SipEngine {
             "WWW-Authenticate"
         };
         let Some(challenge) = message.header(header_name).and_then(Challenge::parse) else {
-            return self.registration_auth_failure("Invalid challenge");
+            return self.registration_auth_failure("Invalid challenge", now_ms);
         };
         let uri = self.server_uri();
         let Some(authorization) = self.registration.auth.response(
@@ -1045,7 +1122,7 @@ impl SipEngine {
             &self.config.username,
             &self.config.password,
         ) else {
-            return self.registration_auth_failure("Unsupported authentication");
+            return self.registration_auth_failure("Unsupported authentication", now_ms);
         };
         self.registration.auth_attempts += 1;
         let auth_name = if code == 407 {
@@ -1053,15 +1130,23 @@ impl SipEngine {
         } else {
             "Authorization"
         };
-        self.send_registration(
-            now_ms,
-            self.registration.requested_expires,
-            Some((auth_name.to_string(), authorization)),
-        )
+        let auth = Some((auth_name.to_string(), authorization));
+        if self.registration.clearing {
+            self.send_stale_clear(now_ms, auth)
+        } else {
+            self.send_registration(now_ms, self.registration.requested_expires, auth)
+        }
     }
 
-    fn registration_auth_failure(&mut self, reason: &str) -> Vec<EngineAction> {
+    fn registration_auth_failure(&mut self, reason: &str, now_ms: u64) -> Vec<EngineAction> {
         self.registration.tx = None;
+        if self.registration.clearing {
+            // A cleanup that cannot authenticate must not block the real
+            // registration; the normal REGISTER gets its own auth challenge.
+            self.registration.clearing = false;
+            self.registration.auth_attempts = 0;
+            return self.send_registration(now_ms, self.config.expires, None);
+        }
         self.registration.registered = false;
         self.registration.refresh_at = None;
         self.registration.retry_at = None;
@@ -1995,6 +2080,37 @@ impl SipEngine {
         }
     }
 
+    fn build_stale_clear(
+        &self,
+        cseq: u32,
+        branch: &str,
+        auth: Option<&(String, String)>,
+        call_id: &str,
+        from_tag: &str,
+    ) -> SipMessage {
+        let aor = self.aor_uri();
+        let mut message = SipMessage::request(Method::Register, self.server_uri());
+        self.add_common_headers(
+            &mut message,
+            branch,
+            &aor,
+            from_tag,
+            &aor,
+            None,
+            cseq,
+            Method::Register,
+            call_id,
+            true,
+        );
+        message.set_header("Contact", "*");
+        message.set_header("Allow", ALLOW);
+        message.set_header("Expires", "0");
+        if let Some((name, value)) = auth {
+            message.set_header(name, value);
+        }
+        message
+    }
+
     fn build_register(
         &self,
         cseq: u32,
@@ -2017,6 +2133,7 @@ impl SipEngine {
             cseq,
             Method::Register,
             call_id,
+            true,
         );
         message.set_header("Contact", format!("<{contact}>"));
         message.set_header("Allow", ALLOW);
@@ -2046,6 +2163,7 @@ impl SipEngine {
             cseq,
             Method::Invite,
             &call.call_id,
+            false,
         );
         message.set_header("Contact", format!("<{}>", self.contact_uri()));
         message.set_header("Allow", ALLOW);
@@ -2082,6 +2200,7 @@ impl SipEngine {
             cseq,
             Method::Invite,
             &call.call_id,
+            false,
         );
         message.set_header("Contact", format!("<{}>", self.contact_uri()));
         message.set_header("Allow", ALLOW);
@@ -2124,6 +2243,7 @@ impl SipEngine {
             call.invite_cseq,
             Method::Ack,
             &call.call_id,
+            false,
         );
         message
     }
@@ -2163,6 +2283,7 @@ impl SipEngine {
             cseq,
             Method::Bye,
             &call.call_id,
+            false,
         );
         message
     }
@@ -2179,6 +2300,7 @@ impl SipEngine {
             call.invite_cseq,
             Method::Cancel,
             &call.call_id,
+            false,
         );
         message
     }
@@ -2195,6 +2317,7 @@ impl SipEngine {
         cseq: u32,
         method: Method,
         call_id: &str,
+        plain_from: bool,
     ) {
         message.add_header(
             "Via",
@@ -2216,12 +2339,16 @@ impl SipEngine {
         message.set_header("Max-Forwards", "70");
         message.set_header(
             "From",
-            format!(
-                "\"{}\" <{}>;tag={}",
-                quote_display(&self.config.display_name),
-                from_uri,
-                from_tag
-            ),
+            if plain_from {
+                format!("<{}>;tag={}", from_uri, from_tag)
+            } else {
+                format!(
+                    "\"{}\" <{}>;tag={}",
+                    quote_display(&self.config.display_name),
+                    from_uri,
+                    from_tag
+                )
+            },
         );
         message.set_header(
             "To",

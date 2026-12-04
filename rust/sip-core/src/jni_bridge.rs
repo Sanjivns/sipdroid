@@ -233,6 +233,19 @@ pub extern "system" fn Java_org_sipdroid_sipua_SipNative_configureAndRegister<'l
 
     let callbacks = Arc::clone(&lock(state()).callbacks);
     lock(state()).config = Some(config.clone());
+
+    // Best-effort Expires: 0 on the old socket before it is torn down, so the
+    // registrar does not keep the previous Contact alive for minutes. This
+    // runs on SipCallController's config worker; the short grace lets the old
+    // tokio sender flush the datagram before its runtime is dropped.
+    let old_core = lock(state()).core.take();
+    if let Some(core) = old_core {
+        core.unregister();
+        // Flush the Expires: 0 datagram and close the old socket so the new
+        // core can bind the same stable local port.
+        core.shutdown();
+    }
+
     match NativeCore::start(config, callbacks.clone()) {
         Ok(core) => {
             lock(state()).core = Some(Arc::new(core));
