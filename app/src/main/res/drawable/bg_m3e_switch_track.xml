@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/m3e_primary" />
+            <corners android:radius="16dp" />
+            <size android:width="52dp" android:height="32dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/m3e_surface_container_high" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/m3e_outline" />
+            <corners android:radius="16dp" />
+            <size android:width="52dp" android:height="32dp" />
+        </shape>
+    </item>
+</selector>

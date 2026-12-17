@@ -50,4 +50,6 @@
     <attr name="sipStatusOfflineBackground" format="reference" />
     <attr name="sipControlPillBackground" format="reference" />
     <attr name="sipRecentRowBackground" format="reference" />
+    <attr name="sipSwitchTrack" format="reference" />
+    <attr name="sipSwitchThumb" format="reference" />
 </resources>
