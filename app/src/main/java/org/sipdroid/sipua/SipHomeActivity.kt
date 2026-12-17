@@ -112,8 +112,10 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     private var playingRecordingId: Long? = null
     private var pendingNotificationInstall = false
     private var lastReregisterClickAt = 0L
+    private var appliedExpressiveTheme = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        appliedExpressiveTheme = SipThemeManager.applyTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.sipdroid)
         bindViews()
@@ -133,6 +135,16 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         wireStatsPeriods()
         wireKeypad()
         wireActions()
+        if (savedInstanceState != null) {
+            selectedPeriodDays = savedInstanceState.getInt("selected_period_days", 0)
+            updatePeriodPill(periodAll, selectedPeriodDays == 0)
+            updatePeriodPill(period30d, selectedPeriodDays == 30)
+            updatePeriodPill(period7d, selectedPeriodDays == 7)
+            val restoredTab = savedInstanceState.getInt("selected_tab", TAB_RECENTS)
+            if (restoredTab != TAB_RECENTS) {
+                selectTab(restoredTab)
+            }
+        }
         requestRuntimePermissions()
         loadContactsAsync()
         pendingNotificationInstall = intent?.getBooleanExtra(SipAppUpdater.EXTRA_INSTALL_UPDATE, false) == true
@@ -258,8 +270,15 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     }
 
     private fun updatePeriodPill(view: TextView, selected: Boolean) {
-        view.setBackgroundResource(if (selected) R.drawable.bg_tab_selected else 0)
-        view.setTextColor(color(if (selected) R.color.text_primary else R.color.text_secondary))
+        view.setBackgroundResource(
+            if (selected) SipThemeManager.resolveResourceId(this, R.attr.sipActiveTabBackground) else 0,
+        )
+        view.setTextColor(
+            attrColor(if (selected) R.attr.sipOnSecondaryContainer else R.attr.sipTextSecondary),
+        )
+        if (selected) {
+            SipThemeManager.pulseSpring(view)
+        }
     }
 
     private fun selectTab(tab: Int) {
@@ -286,10 +305,15 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     }
 
     private fun applyTabStyle(tabView: LinearLayout, icon: ImageView, label: TextView, selected: Boolean) {
-        tabView.setBackgroundResource(if (selected) R.drawable.bg_tab_selected else 0)
-        val tintColor = if (selected) R.color.text_primary else R.color.text_secondary
-        label.setTextColor(color(tintColor))
-        icon.imageTintList = tint(tintColor)
+        tabView.setBackgroundResource(
+            if (selected) SipThemeManager.resolveResourceId(this, R.attr.sipActiveTabBackground) else 0,
+        )
+        val colorAttr = if (selected) R.attr.sipOnSecondaryContainer else R.attr.sipTextSecondary
+        label.setTextColor(attrColor(colorAttr))
+        icon.imageTintList = attrTint(colorAttr)
+        if (selected) {
+            SipThemeManager.pulseSpring(tabView)
+        }
     }
 
     private fun wireKeypad() {
@@ -301,6 +325,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         )
         for ((id, digit) in digits) {
             val key = findViewById<View>(id)
+            SipThemeManager.attachExpressivePressMotion(key, scaleDown = 0.90f)
             key.setOnClickListener { pressKey(key, digit) }
             if (digit == "0") {
                 key.setOnLongClickListener {
@@ -320,9 +345,14 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     }
 
     private fun wireActions() {
-        findViewById<ImageButton>(R.id.call_button).setOnClickListener {
+        val callButton = findViewById<ImageButton>(R.id.call_button)
+        SipThemeManager.attachExpressivePressMotion(callButton, scaleDown = 0.91f)
+        callButton.setOnClickListener {
             callFromCurrentInput()
         }
+        SipThemeManager.attachExpressivePressMotion(recentsTab, scaleDown = 0.94f)
+        SipThemeManager.attachExpressivePressMotion(keypadTab, scaleDown = 0.94f)
+        SipThemeManager.attachExpressivePressMotion(statsTab, scaleDown = 0.94f)
         sipModeButton.setOnClickListener {
             setContactsMode(!contactsMode)
         }
@@ -373,7 +403,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         deleteKey.visibility = if (enabled) View.INVISIBLE else {
             if (numberDisplay.text.isNullOrEmpty()) View.INVISIBLE else View.VISIBLE
         }
-        sipModeButton.imageTintList = tint(if (enabled) R.color.accent_blue else R.color.text_secondary)
+        sipModeButton.imageTintList = attrTint(if (enabled) R.attr.sipPrimary else R.attr.sipTextSecondary)
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         if (enabled) {
             loadContactsAsync()
@@ -625,7 +655,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
             val costView = row.findViewById<TextView>(R.id.stat_cost)
             costView.text = if (cost <= 0.0) "Free" else SipCallRates.formatCost(cost)
             costView.setTextColor(
-                getColor(if (cost <= 0.0) R.color.accent_call else R.color.text_secondary)
+                attrColor(if (cost <= 0.0) R.attr.sipCallAccent else R.attr.sipTextSecondary),
             )
             val progress = row.findViewById<ProgressBar>(R.id.stat_progress)
             progress.progress = if (stat.totalDurationSec > 0L) {
@@ -670,7 +700,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 resources.displayMetrics.density.toInt().coerceAtLeast(1),
             )
-            setBackgroundColor(getColor(R.color.divider_line))
+            setBackgroundColor(attrColor(R.attr.sipDivider))
         }
         container.addView(divider)
     }
@@ -727,7 +757,7 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
     private fun updatePlayButton(button: ImageButton, playing: Boolean) {
         button.isSelected = playing
         button.setImageResource(if (playing) R.drawable.ic_vec_stop else R.drawable.ic_vec_play)
-        val tintColor = if (playing) Color.BLACK else color(R.color.text_primary)
+        val tintColor = attrColor(if (playing) R.attr.sipActiveToggleTint else R.attr.sipTextPrimary)
         button.imageTintList = android.content.res.ColorStateList.valueOf(tintColor)
     }
 
@@ -777,7 +807,10 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
                 (reason.equals("Connecting...", ignoreCase = true) ||
                     reason.equals("Registering", ignoreCase = true))
             statusPill.setBackgroundResource(
-                if (registered) R.drawable.bg_status_online else R.drawable.bg_status_offline
+                SipThemeManager.resolveResourceId(
+                    this,
+                    if (registered) R.attr.sipStatusOnlineBackground else R.attr.sipStatusOfflineBackground,
+                ),
             )
             statusDot.setBackgroundResource(
                 if (registered) R.drawable.dot_green else R.drawable.dot_red
@@ -788,11 +821,11 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
                 else -> "Offline"
             }
             statusText.setTextColor(
-                color(
+                attrColor(
                     when {
-                        registered -> R.color.accent_call
-                        connecting -> R.color.accent_blue
-                        else -> R.color.incall_textEnded
+                        registered -> R.attr.sipCallAccent
+                        connecting -> R.attr.sipPrimary
+                        else -> R.attr.sipError
                     },
                 ),
             )
@@ -829,6 +862,12 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("selected_tab", selectedTab)
+        outState.putInt("selected_period_days", selectedPeriodDays)
+    }
+
     override fun onDestroy() {
         balanceExecutor.shutdownNow()
         statsExecutor.shutdown()
@@ -837,6 +876,10 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
 
     override fun onResume() {
         super.onResume()
+        if (SipThemeManager.isExpressiveEnabled(this) != appliedExpressiveTheme) {
+            recreate()
+            return
+        }
         refreshRecents()
         if (selectedTab == TAB_STATS) {
             refreshStats()
@@ -995,9 +1038,9 @@ class SipHomeActivity : android.app.Activity(), SipCallController.Listener, SipA
         super.onBackPressed()
     }
 
-    private fun color(resource: Int): Int = getColor(resource)
+    private fun attrColor(attrRes: Int): Int = SipThemeManager.resolveColor(this, attrRes)
 
-    private fun tint(resource: Int) = android.content.res.ColorStateList.valueOf(getColor(resource))
+    private fun attrTint(attrRes: Int) = SipThemeManager.resolveColorStateList(this, attrRes)
 
     private fun requestRuntimePermissions() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return

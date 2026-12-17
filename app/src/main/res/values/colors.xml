@@ -44,4 +44,39 @@
     <!-- Video recording -->
     <color name="recording_time_elapsed_text">#FFFFFFFF</color>
     <color name="recording_time_remaining_text">#FFFF453A</color>
+
+    <!-- Material 3 Expressive Dark Tonal Palette -->
+    <color name="m3e_bg_canvas">#0E1017</color>
+    <color name="m3e_surface_nav">#F2222634</color>
+    <color name="m3e_surface_card">#1A1D28</color>
+    <color name="m3e_surface_elevated">#242836</color>
+    <color name="m3e_surface_container_high">#2D3244</color>
+    <color name="m3e_key_surface">#242836</color>
+    <color name="m3e_key_surface_pressed">#434B64</color>
+
+    <color name="m3e_primary">#A8C7FA</color>
+    <color name="m3e_on_primary">#062E6F</color>
+    <color name="m3e_primary_container">#27477A</color>
+    <color name="m3e_on_primary_container">#D6E3FF</color>
+    <color name="m3e_secondary_container">#36425E</color>
+    <color name="m3e_on_secondary_container">#DCE4FF</color>
+    <color name="m3e_tertiary">#E2B8F4</color>
+    <color name="m3e_tertiary_container">#573469</color>
+
+    <color name="m3e_call_accent">#4CE38A</color>
+    <color name="m3e_on_call_accent">#00391B</color>
+    <color name="m3e_call_container">#144B2B</color>
+    <color name="m3e_call_fab">#24B463</color>
+
+    <color name="m3e_error">#FF7B7B</color>
+    <color name="m3e_error_container">#5E1A20</color>
+    <color name="m3e_end_fab">#E5484D</color>
+    <color name="m3e_quality_amber">#FFBD59</color>
+    <color name="m3e_warn">#FFB74D</color>
+
+    <color name="m3e_text_primary">#E6E8F2</color>
+    <color name="m3e_text_secondary">#BFC4D6</color>
+    <color name="m3e_text_muted">#8C91A6</color>
+    <color name="m3e_outline">#44495C</color>
+    <color name="m3e_divider">#2E3344</color>
 </resources>

@@ -38,6 +38,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
     }
 
     private lateinit var accountsContainer: LinearLayout
+    private lateinit var materialExpressiveSwitch: Switch
     private lateinit var codecsValue: TextView
     private lateinit var audioEffectsSwitch: Switch
     private lateinit var autoRecordSwitch: Switch
@@ -55,10 +56,12 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
     private lateinit var notificationsStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        SipThemeManager.applyTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_sip_settings)
         SipCallController.initialize(this)
         accountsContainer = findViewById(R.id.accounts_list_container)
+        materialExpressiveSwitch = findViewById(R.id.switch_material_expressive)
         codecsValue = findViewById(R.id.codecs_value)
         audioEffectsSwitch = findViewById(R.id.switch_audio_effects)
         autoRecordSwitch = findViewById(R.id.switch_auto_record)
@@ -77,6 +80,18 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
         findViewById<TextView>(R.id.version_value).text = "v${BuildConfig.VERSION_NAME}"
 
         findViewById<ImageButton>(R.id.back_button).setOnClickListener { finish() }
+        materialExpressiveSwitch.isChecked = SipThemeManager.isExpressiveEnabled(this)
+        materialExpressiveSwitch.setOnCheckedChangeListener { _, checked ->
+            if (SipThemeManager.isExpressiveEnabled(this) != checked) {
+                SipThemeManager.setExpressiveEnabled(this, checked)
+                recreate()
+                @Suppress("DEPRECATION")
+                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+            }
+        }
+        findViewById<View>(R.id.material_expressive_row).setOnClickListener {
+            materialExpressiveSwitch.toggle()
+        }
         findViewById<View>(R.id.add_account).setOnClickListener { showAccountDialog(null) }
         findViewById<View>(R.id.codecs_row).setOnClickListener { showCodecDialog() }
         findViewById<View>(R.id.reregister_row).setOnClickListener {
@@ -189,13 +204,13 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
             SipAppUpdater.Status.READY -> "Tap to install ${state.latestTag}"
             SipAppUpdater.Status.ERROR -> state.message.ifEmpty { "Check failed" }
         }
-        val colorRes = when (state.status) {
-            SipAppUpdater.Status.READY -> R.color.accent_call
-            SipAppUpdater.Status.DOWNLOADING -> R.color.accent_blue
-            SipAppUpdater.Status.ERROR -> R.color.danger
-            else -> R.color.text_secondary
+        val colorAttr = when (state.status) {
+            SipAppUpdater.Status.READY -> R.attr.sipCallAccent
+            SipAppUpdater.Status.DOWNLOADING -> R.attr.sipPrimary
+            SipAppUpdater.Status.ERROR -> R.attr.sipError
+            else -> R.attr.sipTextSecondary
         }
-        updateStatusValue.setTextColor(getColor(colorRes))
+        updateStatusValue.setTextColor(SipThemeManager.resolveColor(this, colorAttr))
     }
 
     private fun render() {
@@ -223,7 +238,10 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
             "Keep running in background to receive incoming calls"
         }
         statusNotificationHint.setTextColor(
-            getColor(if (warn) R.color.danger else R.color.text_secondary),
+            SipThemeManager.resolveColor(
+                this,
+                if (warn) R.attr.sipError else R.attr.sipTextSecondary,
+            ),
         )
     }
 
@@ -269,7 +287,10 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
             "Not allowed · tap to enable"
         }
         fullScreenStatus.setTextColor(
-            getColor(if (fullScreenAllowed) R.color.accent_call else R.color.danger),
+            SipThemeManager.resolveColor(
+                this,
+                if (fullScreenAllowed) R.attr.sipCallAccent else R.attr.sipError,
+            ),
         )
 
         val power = getSystemService(PowerManager::class.java)
@@ -280,7 +301,10 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
             "Optimized · tap to disable"
         }
         batteryStatus.setTextColor(
-            getColor(if (exempt) R.color.accent_call else R.color.text_secondary),
+            SipThemeManager.resolveColor(
+                this,
+                if (exempt) R.attr.sipCallAccent else R.attr.sipTextSecondary,
+            ),
         )
 
         val notificationsOn = notifications?.areNotificationsEnabled() == true &&
@@ -293,7 +317,10 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
             "Disabled · tap to enable"
         }
         notificationsStatus.setTextColor(
-            getColor(if (notificationsOn) R.color.accent_call else R.color.danger),
+            SipThemeManager.resolveColor(
+                this,
+                if (notificationsOn) R.attr.sipCallAccent else R.attr.sipError,
+            ),
         )
 
         if (appLogsSwitch.isChecked != SipAppLogs.isEnabled(this)) {
@@ -393,7 +420,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
                 )
                 setPadding(0, vPad, 0, vPad)
                 text = "Not configured"
-                setTextColor(getColor(R.color.text_secondary))
+                setTextColor(SipThemeManager.resolveColor(this@SipSettingsActivity, R.attr.sipTextSecondary))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             }
             accountsContainer.addView(empty)
@@ -408,7 +435,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
                             LinearLayout.LayoutParams.MATCH_PARENT,
                             density.toInt().coerceAtLeast(1),
                         )
-                        setBackgroundColor(getColor(R.color.divider_line))
+                        setBackgroundColor(SipThemeManager.resolveColor(this@SipSettingsActivity, R.attr.sipDivider))
                     },
                 )
             }
@@ -434,7 +461,10 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
                 ).apply { rightMargin = (12 * density).toInt() }
                 setImageResource(R.drawable.ic_pref_account)
                 imageTintList = ColorStateList.valueOf(
-                    getColor(if (isActive) R.color.text_primary else R.color.text_secondary),
+                    SipThemeManager.resolveColor(
+                        this@SipSettingsActivity,
+                        if (isActive) R.attr.sipTextPrimary else R.attr.sipTextSecondary,
+                    ),
                 )
             }
 
@@ -454,7 +484,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                 )
                 text = account.label.ifBlank { "SIP Account ${index + 1}" }
-                setTextColor(getColor(R.color.text_primary))
+                setTextColor(SipThemeManager.resolveColor(this@SipSettingsActivity, R.attr.sipTextPrimary))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             }
 
@@ -479,7 +509,7 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
                 ).apply { leftMargin = (12 * density).toInt() }
                 setPadding((8 * density).toInt(), (6 * density).toInt(), (4 * density).toInt(), (6 * density).toInt())
                 text = "Edit"
-                setTextColor(getColor(R.color.accent_blue))
+                setTextColor(SipThemeManager.resolveColor(this@SipSettingsActivity, R.attr.sipPrimary))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setOnClickListener { showAccountDialog(account) }
             }
@@ -503,19 +533,19 @@ class SipSettingsActivity : android.app.Activity(), SipCallController.Listener, 
 
     private fun accountStatusText(isActive: Boolean): Pair<String, Int> {
         if (!isActive) {
-            return "Tap to switch" to getColor(R.color.text_muted)
+            return "Tap to switch" to SipThemeManager.resolveColor(this, R.attr.sipTextMuted)
         }
         val reason = SipCallController.registrationReason().trim()
         return when {
             SipCallController.isRegistered() ->
-                "Connected" to getColor(R.color.accent_call)
+                "Connected" to SipThemeManager.resolveColor(this, R.attr.sipCallAccent)
             reason.equals("Connecting...", ignoreCase = true) ||
                 reason.equals("Registering", ignoreCase = true) ->
-                "Connecting..." to getColor(R.color.accent_blue)
+                "Connecting..." to SipThemeManager.resolveColor(this, R.attr.sipPrimary)
             reason.isNotEmpty() ->
-                "Failed · $reason" to getColor(R.color.danger)
+                "Failed · $reason" to SipThemeManager.resolveColor(this, R.attr.sipError)
             else ->
-                "Configured" to getColor(R.color.text_secondary)
+                "Configured" to SipThemeManager.resolveColor(this, R.attr.sipTextSecondary)
         }
     }
 

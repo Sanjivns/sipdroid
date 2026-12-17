@@ -16,11 +16,134 @@
         <item name="android:actionBarStyle">@style/Widget.Sipdroid.ActionBar</item>
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:alertDialogTheme">@style/Theme.Sipdroid.Dialog</item>
+
+        <!-- Semantic Sipdroid Tokens -> Liquid Glass (Default) -->
+        <item name="sipBgCanvas">@color/bg_canvas</item>
+        <item name="sipSurfaceNav">@color/surface_nav</item>
+        <item name="sipSurfaceCard">@color/surface_card</item>
+        <item name="sipSurfaceElevated">@color/surface_elevated</item>
+        <item name="sipSurfaceContainerHigh">@color/surface_elevated</item>
+        <item name="sipKeySurface">@color/key_surface</item>
+        <item name="sipKeySurfacePressed">@color/key_surface_pressed</item>
+
+        <item name="sipPrimary">@color/accent_blue</item>
+        <item name="sipOnPrimary">@color/on_accent_container</item>
+        <item name="sipPrimaryContainer">@color/accent_blue_soft</item>
+        <item name="sipOnPrimaryContainer">@color/text_primary</item>
+        <item name="sipSecondaryContainer">@color/accent_blue_soft</item>
+        <item name="sipOnSecondaryContainer">@color/text_primary</item>
+        <item name="sipTertiary">@color/accent_blue</item>
+        <item name="sipTertiaryContainer">@color/surface_elevated</item>
+        <item name="sipError">@color/danger</item>
+        <item name="sipErrorContainer">@color/danger_soft</item>
+        <item name="sipCallAccent">@color/accent_call</item>
+        <item name="sipOnCallAccent">@color/on_accent_container</item>
+        <item name="sipQualityAmber">@color/quality_amber</item>
+        <item name="sipWarn">@color/warn</item>
+        <item name="sipActiveToggleTint">#FF000000</item>
+
+        <item name="sipTextPrimary">@color/text_primary</item>
+        <item name="sipTextSecondary">@color/text_secondary</item>
+        <item name="sipTextMuted">@color/text_muted</item>
+        <item name="sipOutline">@color/stroke_subtle</item>
+        <item name="sipDivider">@color/divider_line</item>
+
+        <item name="sipCardBackground">@drawable/bg_group_single</item>
+        <item name="sipNavCapsuleBackground">@drawable/bg_bottom_nav</item>
+        <item name="sipBottomScrimBackground">@drawable/bg_bottom_scrim</item>
+        <item name="sipKeyBackground">@drawable/bg_key</item>
+        <item name="sipIconButtonBackground">@drawable/bg_icon_button</item>
+        <item name="sipInputBackground">@drawable/bg_input_pill</item>
+        <item name="sipActiveTabBackground">@drawable/bg_tab_selected</item>
+        <item name="sipCallButtonBackground">@drawable/bg_call_button</item>
+        <item name="sipEndCallButtonBackground">@drawable/bg_end_button</item>
+        <item name="sipInCallActionBackground">@drawable/bg_incall_action</item>
+        <item name="sipInCallScreenBackground">@drawable/bg_incall_screen</item>
+        <item name="sipDtmfSheetBackground">@drawable/bg_dtmf_sheet</item>
+        <item name="sipStatusOnlineBackground">@drawable/bg_status_online</item>
+        <item name="sipStatusOfflineBackground">@drawable/bg_status_offline</item>
+        <item name="sipControlPillBackground">@drawable/bg_control_pill</item>
+        <item name="sipRecentRowBackground">@drawable/bg_recent_row</item>
     </style>
 
     <style name="Theme.Sipdroid.NoActionBar" parent="MyHoloTheme">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
+    </style>
+
+    <!-- Material 3 Expressive Theme (Toggleable) -->
+    <style name="Theme.Sipdroid.Expressive" parent="MyHoloTheme">
+        <item name="android:windowBackground">@color/m3e_bg_canvas</item>
+        <item name="android:colorBackground">@color/m3e_bg_canvas</item>
+        <item name="android:colorPrimary">@color/m3e_bg_canvas</item>
+        <item name="android:colorPrimaryDark">@color/m3e_bg_canvas</item>
+        <item name="android:colorAccent">@color/m3e_primary</item>
+        <item name="android:textColorPrimary">@color/m3e_text_primary</item>
+        <item name="android:textColorSecondary">@color/m3e_text_secondary</item>
+        <item name="android:statusBarColor">@color/m3e_bg_canvas</item>
+        <item name="android:navigationBarColor">@color/m3e_bg_canvas</item>
+        <item name="android:alertDialogTheme">@style/Theme.Sipdroid.Expressive.Dialog</item>
+
+        <item name="sipBgCanvas">@color/m3e_bg_canvas</item>
+        <item name="sipSurfaceNav">@color/m3e_surface_nav</item>
+        <item name="sipSurfaceCard">@color/m3e_surface_card</item>
+        <item name="sipSurfaceElevated">@color/m3e_surface_elevated</item>
+        <item name="sipSurfaceContainerHigh">@color/m3e_surface_container_high</item>
+        <item name="sipKeySurface">@color/m3e_key_surface</item>
+        <item name="sipKeySurfacePressed">@color/m3e_key_surface_pressed</item>
+
+        <item name="sipPrimary">@color/m3e_primary</item>
+        <item name="sipOnPrimary">@color/m3e_on_primary</item>
+        <item name="sipPrimaryContainer">@color/m3e_primary_container</item>
+        <item name="sipOnPrimaryContainer">@color/m3e_on_primary_container</item>
+        <item name="sipSecondaryContainer">@color/m3e_secondary_container</item>
+        <item name="sipOnSecondaryContainer">@color/m3e_on_secondary_container</item>
+        <item name="sipTertiary">@color/m3e_tertiary</item>
+        <item name="sipTertiaryContainer">@color/m3e_tertiary_container</item>
+        <item name="sipError">@color/m3e_error</item>
+        <item name="sipErrorContainer">@color/m3e_error_container</item>
+        <item name="sipCallAccent">@color/m3e_call_accent</item>
+        <item name="sipOnCallAccent">@color/m3e_on_call_accent</item>
+        <item name="sipQualityAmber">@color/m3e_quality_amber</item>
+        <item name="sipWarn">@color/m3e_warn</item>
+        <item name="sipActiveToggleTint">@color/m3e_on_primary</item>
+
+        <item name="sipTextPrimary">@color/m3e_text_primary</item>
+        <item name="sipTextSecondary">@color/m3e_text_secondary</item>
+        <item name="sipTextMuted">@color/m3e_text_muted</item>
+        <item name="sipOutline">@color/m3e_outline</item>
+        <item name="sipDivider">@color/m3e_divider</item>
+
+        <item name="sipCardBackground">@drawable/bg_m3e_card</item>
+        <item name="sipNavCapsuleBackground">@drawable/bg_m3e_nav_capsule</item>
+        <item name="sipBottomScrimBackground">@drawable/bg_m3e_bottom_scrim</item>
+        <item name="sipKeyBackground">@drawable/bg_m3e_key</item>
+        <item name="sipIconButtonBackground">@drawable/bg_m3e_icon_button</item>
+        <item name="sipInputBackground">@drawable/bg_m3e_input</item>
+        <item name="sipActiveTabBackground">@drawable/bg_m3e_nav_pill_active</item>
+        <item name="sipCallButtonBackground">@drawable/bg_m3e_call_fab</item>
+        <item name="sipEndCallButtonBackground">@drawable/bg_m3e_end_fab</item>
+        <item name="sipInCallActionBackground">@drawable/bg_m3e_incall_action</item>
+        <item name="sipInCallScreenBackground">@drawable/bg_m3e_incall_screen</item>
+        <item name="sipDtmfSheetBackground">@drawable/bg_m3e_dtmf_sheet</item>
+        <item name="sipStatusOnlineBackground">@drawable/bg_m3e_pill_online</item>
+        <item name="sipStatusOfflineBackground">@drawable/bg_m3e_pill_offline</item>
+        <item name="sipControlPillBackground">@drawable/bg_m3e_control_pill</item>
+        <item name="sipRecentRowBackground">@drawable/bg_m3e_recent_row</item>
+    </style>
+
+    <style name="Theme.Sipdroid.Expressive.NoActionBar" parent="Theme.Sipdroid.Expressive">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+
+    <style name="Theme.Sipdroid.Expressive.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorPrimary">@color/m3e_surface_card</item>
+        <item name="android:colorBackground">@color/m3e_surface_card</item>
+        <item name="android:windowBackground">@color/m3e_surface_card</item>
+        <item name="android:colorAccent">@color/m3e_primary</item>
+        <item name="android:textColorPrimary">@color/m3e_text_primary</item>
+        <item name="android:textColorSecondary">@color/m3e_text_secondary</item>
     </style>
 
     <style name="Theme.Sipdroid.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
@@ -38,19 +161,19 @@
     </style>
 
     <style name="Text.Sipdroid.ActionBarTitle" parent="@android:style/TextAppearance.Material.Widget.ActionBar.Title">
-        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textColor">?attr/sipTextPrimary</item>
         <item name="android:textSize">20sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
     <style name="Text.Sipdroid.Title" parent="@android:style/TextAppearance.Material.Title">
-        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textColor">?attr/sipTextPrimary</item>
         <item name="android:textSize">28sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
     <style name="Text.Sipdroid.Subtitle" parent="@android:style/TextAppearance.Material.Small">
-        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textColor">?attr/sipTextSecondary</item>
         <item name="android:textSize">13sp</item>
     </style>
 
@@ -60,16 +183,16 @@
         <item name="android:layout_marginTop">22dp</item>
         <item name="android:layout_marginLeft">6dp</item>
         <item name="android:layout_marginBottom">8dp</item>
-        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textColor">?attr/sipTextSecondary</item>
         <item name="android:textSize">12sp</item>
         <item name="android:letterSpacing">0.08</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
     <style name="Widget.Sipdroid.Input" parent="">
-        <item name="android:background">@drawable/bg_input_pill</item>
-        <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textColorHint">@color/text_muted</item>
+        <item name="android:background">?attr/sipInputBackground</item>
+        <item name="android:textColor">?attr/sipTextPrimary</item>
+        <item name="android:textColorHint">?attr/sipTextMuted</item>
         <item name="android:textSize">16sp</item>
         <item name="android:paddingLeft">18dp</item>
         <item name="android:paddingRight">18dp</item>
@@ -78,7 +201,7 @@
     </style>
 
     <style name="Widget.Sipdroid.Key" parent="">
-        <item name="android:background">@drawable/bg_key</item>
+        <item name="android:background">?attr/sipKeyBackground</item>
         <item name="android:layout_width">76dp</item>
         <item name="android:layout_height">76dp</item>
         <item name="android:layout_marginLeft">13dp</item>
@@ -93,7 +216,7 @@
     <style name="Widget.Sipdroid.KeyDigit" parent="">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textColor">?attr/sipTextPrimary</item>
         <item name="android:textSize">32sp</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:includeFontPadding">false</item>
@@ -102,7 +225,7 @@
     <style name="Widget.Sipdroid.KeyLetters" parent="">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:textColor">#CCFFFFFF</item>
+        <item name="android:textColor">?attr/sipTextSecondary</item>
         <item name="android:textSize">10sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:letterSpacing">0.15</item>
@@ -113,7 +236,7 @@
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">8dp</item>
-        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textColor">?attr/sipTextSecondary</item>
         <item name="android:textSize">12sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>

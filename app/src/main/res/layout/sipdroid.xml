@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_canvas">
+    android:background="?attr/sipBgCanvas">
 
     <!-- Main vertical content behind floating Liquid Glass bar -->
     <LinearLayout
@@ -39,7 +39,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginLeft="10dp"
-                    android:background="@drawable/bg_status_offline"
+                    android:background="?attr/sipStatusOfflineBackground"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
@@ -72,7 +72,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginLeft="6dp"
-                    android:background="@drawable/bg_status_online"
+                    android:background="?attr/sipStatusOnlineBackground"
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
@@ -80,7 +80,7 @@
                     android:paddingRight="9dp"
                     android:paddingTop="3dp"
                     android:paddingBottom="3dp"
-                    android:textColor="@color/accent_call"
+                    android:textColor="?attr/sipCallAccent"
                     android:textSize="11sp"
                     android:visibility="gone" />
             </LinearLayout>
@@ -90,11 +90,11 @@
                 android:layout_width="44dp"
                 android:layout_height="44dp"
                 android:layout_marginLeft="8dp"
-                android:background="@drawable/bg_icon_button"
+                android:background="?attr/sipIconButtonBackground"
                 android:padding="11dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_vec_settings"
-                android:tint="@color/text_primary"
+                android:tint="?attr/sipTextPrimary"
                 android:contentDescription="@string/menu_settings" />
 
             <ImageButton
@@ -102,11 +102,11 @@
                 android:layout_width="44dp"
                 android:layout_height="44dp"
                 android:layout_marginLeft="8dp"
-                android:background="@drawable/bg_icon_button"
+                android:background="?attr/sipIconButtonBackground"
                 android:padding="11dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_vec_power"
-                android:tint="@color/text_secondary"
+                android:tint="?attr/sipTextSecondary"
                 android:contentDescription="@string/menu_exit" />
         </LinearLayout>
 
@@ -152,7 +152,7 @@
                         android:layout_width="44dp"
                         android:layout_height="44dp"
                         android:src="@drawable/ic_vec_recents"
-                        android:tint="@color/text_muted"
+                        android:tint="?attr/sipTextMuted"
                         android:contentDescription="@null" />
 
                     <TextView
@@ -161,7 +161,7 @@
                         android:layout_marginTop="12dp"
                         android:fontFamily="sans-serif-medium"
                         android:text="No Recents"
-                        android:textColor="@color/text_secondary"
+                        android:textColor="?attr/sipTextSecondary"
                         android:textSize="17sp" />
 
                     <TextView
@@ -169,7 +169,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:text="Open Keypad to place a call"
-                        android:textColor="@color/text_muted"
+                        android:textColor="?attr/sipTextMuted"
                         android:textSize="13sp" />
                 </LinearLayout>
             </FrameLayout>
@@ -235,7 +235,7 @@
                             android:layout_height="wrap_content"
                             android:layout_gravity="center"
                             android:text="No contacts found"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="15sp"
                             android:visibility="gone" />
                     </FrameLayout>
@@ -256,7 +256,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:layout_marginBottom="4dp"
-                    android:background="@drawable/bg_group_single"
+                    android:background="?attr/sipCardBackground"
                     android:orientation="vertical"
                     android:paddingLeft="14dp"
                     android:paddingRight="14dp"
@@ -286,8 +286,8 @@
                         android:background="@null"
                         android:gravity="center"
                         android:fontFamily="sans-serif-light"
-                        android:textColor="@color/text_primary"
-                        android:textColorHint="@color/text_muted"
+                        android:textColor="?attr/sipTextPrimary"
+                        android:textColorHint="?attr/sipTextMuted"
                         android:textSize="36sp"
                         android:text=""
                         android:singleLine="true"
@@ -398,7 +398,7 @@
                             android:padding="13dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_vec_keyboard"
-                            android:tint="@color/text_secondary"
+                            android:tint="?attr/sipTextSecondary"
                             android:contentDescription="Contacts" />
                     </FrameLayout>
 
@@ -411,7 +411,7 @@
                             android:layout_width="76dp"
                             android:layout_height="76dp"
                             android:layout_gravity="center"
-                            android:background="@drawable/bg_call_button"
+                            android:background="?attr/sipCallButtonBackground"
                             android:padding="22dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_vec_phone"
@@ -432,7 +432,7 @@
                             android:padding="13dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_vec_backspace"
-                            android:tint="@color/text_primary"
+                            android:tint="?attr/sipTextPrimary"
                             android:visibility="invisible"
                             android:contentDescription="Delete" />
                     </FrameLayout>
@@ -461,7 +461,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="40dp"
-                        android:background="@drawable/bg_group_single"
+                        android:background="?attr/sipCardBackground"
                         android:orientation="horizontal"
                         android:padding="4dp">
 
@@ -470,11 +470,11 @@
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
                             android:layout_weight="1"
-                            android:background="@drawable/bg_tab_selected"
+                            android:background="?attr/sipActiveTabBackground"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
                             android:text="All time"
-                            android:textColor="@color/text_primary"
+                            android:textColor="?attr/sipTextPrimary"
                             android:textSize="13sp" />
 
                         <TextView
@@ -485,7 +485,7 @@
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
                             android:text="30 days"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="13sp" />
 
                         <TextView
@@ -496,7 +496,7 @@
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
                             android:text="7 days"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="13sp" />
                     </LinearLayout>
 
@@ -505,7 +505,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:background="@drawable/bg_group_single"
+                        android:background="?attr/sipCardBackground"
                         android:orientation="vertical"
                         android:padding="18dp">
 
@@ -527,7 +527,7 @@
                                     android:fontFamily="sans-serif-medium"
                                     android:letterSpacing="0.08"
                                     android:text="OUTGOING CALL TIME"
-                                    android:textColor="@color/text_secondary"
+                                    android:textColor="?attr/sipTextSecondary"
                                     android:textSize="11sp" />
 
                                 <TextView
@@ -537,7 +537,7 @@
                                     android:layout_marginTop="4dp"
                                     android:fontFamily="sans-serif-light"
                                     android:text="0s"
-                                    android:textColor="@color/text_primary"
+                                    android:textColor="?attr/sipTextPrimary"
                                     android:textSize="36sp" />
                             </LinearLayout>
 
@@ -553,7 +553,7 @@
                                     android:fontFamily="sans-serif-medium"
                                     android:letterSpacing="0.08"
                                     android:text="EST. COST"
-                                    android:textColor="@color/text_secondary"
+                                    android:textColor="?attr/sipTextSecondary"
                                     android:textSize="11sp" />
 
                                 <TextView
@@ -563,7 +563,7 @@
                                     android:layout_marginTop="4dp"
                                     android:fontFamily="sans-serif-light"
                                     android:text="৳0.00"
-                                    android:textColor="@color/accent_call"
+                                    android:textColor="?attr/sipCallAccent"
                                     android:textSize="24sp" />
                             </LinearLayout>
                         </LinearLayout>
@@ -573,7 +573,7 @@
                             android:layout_height="1dp"
                             android:layout_marginTop="14dp"
                             android:layout_marginBottom="14dp"
-                            android:background="@color/divider_line" />
+                            android:background="?attr/sipDivider" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -592,7 +592,7 @@
                                     android:layout_height="wrap_content"
                                     android:fontFamily="sans-serif-medium"
                                     android:text="0"
-                                    android:textColor="@color/text_primary"
+                                    android:textColor="?attr/sipTextPrimary"
                                     android:textSize="18sp" />
 
                                 <TextView
@@ -600,7 +600,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:text="Outgoing"
-                                    android:textColor="@color/text_secondary"
+                                    android:textColor="?attr/sipTextSecondary"
                                     android:textSize="12sp" />
                             </LinearLayout>
 
@@ -616,7 +616,7 @@
                                     android:layout_height="wrap_content"
                                     android:fontFamily="sans-serif-medium"
                                     android:text="0s"
-                                    android:textColor="@color/text_primary"
+                                    android:textColor="?attr/sipTextPrimary"
                                     android:textSize="18sp" />
 
                                 <TextView
@@ -624,7 +624,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:text="Avg call"
-                                    android:textColor="@color/text_secondary"
+                                    android:textColor="?attr/sipTextSecondary"
                                     android:textSize="12sp" />
                             </LinearLayout>
 
@@ -640,7 +640,7 @@
                                     android:layout_height="wrap_content"
                                     android:fontFamily="sans-serif-medium"
                                     android:text="0"
-                                    android:textColor="@color/text_primary"
+                                    android:textColor="?attr/sipTextPrimary"
                                     android:textSize="18sp" />
 
                                 <TextView
@@ -648,7 +648,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:text="Recordings"
-                                    android:textColor="@color/text_secondary"
+                                    android:textColor="?attr/sipTextSecondary"
                                     android:textSize="12sp" />
                             </LinearLayout>
                         </LinearLayout>
@@ -663,7 +663,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_group_single"
+                        android:background="?attr/sipCardBackground"
                         android:orientation="vertical"
                         android:paddingLeft="16dp"
                         android:paddingRight="16dp">
@@ -681,7 +681,7 @@
                             android:paddingTop="18dp"
                             android:paddingBottom="18dp"
                             android:text="No call time recorded yet"
-                            android:textColor="@color/text_muted"
+                            android:textColor="?attr/sipTextMuted"
                             android:textSize="14sp" />
                     </LinearLayout>
 
@@ -694,7 +694,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_group_single"
+                        android:background="?attr/sipCardBackground"
                         android:orientation="vertical"
                         android:paddingLeft="16dp"
                         android:paddingRight="16dp">
@@ -712,7 +712,7 @@
                             android:paddingTop="18dp"
                             android:paddingBottom="18dp"
                             android:text="No call recordings saved yet"
-                            android:textColor="@color/text_muted"
+                            android:textColor="?attr/sipTextMuted"
                             android:textSize="14sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -725,7 +725,7 @@
         android:layout_width="match_parent"
         android:layout_height="96dp"
         android:layout_gravity="bottom"
-        android:background="@drawable/bg_bottom_scrim" />
+        android:background="?attr/sipBottomScrimBackground" />
 
     <!-- PenguinOS Floating Liquid Glass Navigation Capsule -->
     <LinearLayout
@@ -735,7 +735,7 @@
         android:layout_marginLeft="20dp"
         android:layout_marginRight="20dp"
         android:layout_marginBottom="16dp"
-        android:background="@drawable/bg_bottom_nav"
+        android:background="?attr/sipNavCapsuleBackground"
         android:gravity="center"
         android:orientation="horizontal"
         android:padding="4dp">
@@ -745,7 +745,7 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:background="@drawable/bg_tab_selected"
+            android:background="?attr/sipActiveTabBackground"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
@@ -762,7 +762,7 @@
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_vec_recents"
-                    android:tint="@color/text_primary"
+                    android:tint="?attr/sipTextPrimary"
                     android:contentDescription="@null" />
             </FrameLayout>
 
@@ -773,7 +773,7 @@
                 android:layout_marginTop="2dp"
                 android:fontFamily="sans-serif-medium"
                 android:text="@string/recent"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/sipTextPrimary"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -798,7 +798,7 @@
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_vec_keypad"
-                    android:tint="@color/text_secondary"
+                    android:tint="?attr/sipTextSecondary"
                     android:contentDescription="@null" />
             </FrameLayout>
 
@@ -809,7 +809,7 @@
                 android:layout_marginTop="2dp"
                 android:fontFamily="sans-serif-medium"
                 android:text="@string/keypad"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/sipTextSecondary"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -834,7 +834,7 @@
                     android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_vec_stats"
-                    android:tint="@color/text_secondary"
+                    android:tint="?attr/sipTextSecondary"
                     android:contentDescription="@null" />
             </FrameLayout>
 
@@ -845,7 +845,7 @@
                 android:layout_marginTop="2dp"
                 android:fontFamily="sans-serif-medium"
                 android:text="Stats"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/sipTextSecondary"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>

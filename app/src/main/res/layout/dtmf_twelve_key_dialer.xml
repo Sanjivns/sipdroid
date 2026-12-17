@@ -3,7 +3,7 @@
     android:id="@+id/top"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_dtmf_sheet"
+    android:background="?attr/sipDtmfSheetBackground"
     android:orientation="vertical"
     android:paddingBottom="24dp">
 
@@ -15,7 +15,7 @@
         android:layout_marginLeft="20dp"
         android:layout_marginRight="20dp"
         android:layout_marginBottom="12dp"
-        android:background="@color/divider_line" />
+        android:background="?attr/sipDivider" />
 
     <include layout="@layout/dialpad" />
 

@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_canvas"
+    android:background="?attr/sipBgCanvas"
     android:orientation="vertical">
 
     <LinearLayout
@@ -24,7 +24,7 @@
             android:padding="12dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_vec_arrow_back"
-            android:tint="@color/text_primary" />
+            android:tint="?attr/sipTextPrimary" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -52,13 +52,73 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 style="@style/Text.Sipdroid.Section"
+                android:text="APPEARANCE" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="?attr/sipCardBackground"
+                android:paddingLeft="16dp"
+                android:paddingRight="16dp">
+
+                <LinearLayout
+                    android:id="@+id/material_expressive_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_marginRight="12dp"
+                        android:src="@drawable/ic_pref_tune"
+                        android:tint="?attr/sipPrimary"
+                        android:contentDescription="@null" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Material 3 Expressive"
+                            android:textColor="?attr/sipTextPrimary"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Bold shapes, tonal surfaces, and spring motion"
+                            android:textColor="?attr/sipTextSecondary"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <Switch
+                        android:id="@+id/switch_material_expressive"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                style="@style/Text.Sipdroid.Section"
                 android:text="ACCOUNTS" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:background="@drawable/bg_group_single"
+                android:background="?attr/sipCardBackground"
                 android:paddingLeft="16dp"
                 android:paddingRight="16dp">
 
@@ -71,7 +131,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:id="@+id/add_account"
@@ -87,7 +147,7 @@
                         android:layout_width="22dp"
                         android:layout_height="22dp"
                         android:src="@drawable/ic_pref_add"
-                        android:tint="@color/accent_blue"
+                        android:tint="?attr/sipPrimary"
                         android:contentDescription="@null" />
 
                     <TextView
@@ -95,7 +155,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginLeft="12dp"
                         android:text="Add account"
-                        android:textColor="@color/accent_blue"
+                        android:textColor="?attr/sipPrimary"
                         android:textSize="16sp" />
                 </LinearLayout>
             </LinearLayout>
@@ -110,7 +170,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:background="@drawable/bg_group_single"
+                android:background="?attr/sipCardBackground"
                 android:paddingLeft="16dp"
                 android:paddingRight="16dp">
 
@@ -129,7 +189,7 @@
                         android:layout_height="22dp"
                         android:layout_marginRight="12dp"
                         android:src="@drawable/ic_pref_codecs"
-                        android:tint="@color/text_primary"
+                        android:tint="?attr/sipTextPrimary"
                         android:contentDescription="@null" />
 
                     <TextView
@@ -137,7 +197,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="Call audio"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/sipTextPrimary"
                         android:textSize="16sp" />
 
                     <TextView
@@ -145,14 +205,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Automatic"
-                        android:textColor="@color/text_secondary"
+                        android:textColor="?attr/sipTextSecondary"
                         android:textSize="14sp" />
                 </LinearLayout>
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -167,7 +227,7 @@
                         android:layout_height="22dp"
                         android:layout_marginRight="12dp"
                         android:src="@drawable/ic_pref_audio"
-                        android:tint="@color/text_primary"
+                        android:tint="?attr/sipTextPrimary"
                         android:contentDescription="@null" />
 
                     <TextView
@@ -175,7 +235,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="Echo and noise cancellation"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/sipTextPrimary"
                         android:textSize="16sp" />
 
                     <Switch
@@ -187,7 +247,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -202,7 +262,7 @@
                         android:layout_height="22dp"
                         android:layout_marginRight="12dp"
                         android:src="@drawable/ic_vec_record"
-                        android:tint="@color/text_primary"
+                        android:tint="?attr/sipTextPrimary"
                         android:contentDescription="@null" />
 
                     <TextView
@@ -210,7 +270,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="Auto-record calls"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/sipTextPrimary"
                         android:textSize="16sp" />
 
                     <Switch
@@ -230,7 +290,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:background="@drawable/bg_group_single"
+                android:background="?attr/sipCardBackground"
                 android:paddingLeft="16dp"
                 android:paddingRight="16dp">
 
@@ -249,7 +309,7 @@
                         android:layout_height="22dp"
                         android:layout_marginRight="12dp"
                         android:src="@drawable/ic_pref_wifi"
-                        android:tint="@color/text_primary"
+                        android:tint="?attr/sipTextPrimary"
                         android:contentDescription="@null" />
 
                     <TextView
@@ -257,14 +317,14 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="Re-register"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/sipTextPrimary"
                         android:textSize="16sp" />
                 </LinearLayout>
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:id="@+id/transport_row"
@@ -286,7 +346,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Transport"
-                            android:textColor="@color/text_primary"
+                            android:textColor="?attr/sipTextPrimary"
                             android:textSize="16sp" />
 
                         <TextView
@@ -294,7 +354,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:text="Tap to switch UDP / TCP"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="13sp" />
                     </LinearLayout>
 
@@ -303,14 +363,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="UDP"
-                        android:textColor="@color/text_secondary"
+                        android:textColor="?attr/sipTextSecondary"
                         android:textSize="14sp" />
                 </LinearLayout>
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -330,7 +390,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Use STUN (NAT discovery)"
-                            android:textColor="@color/text_primary"
+                            android:textColor="?attr/sipTextPrimary"
                             android:textSize="16sp" />
 
                         <TextView
@@ -338,7 +398,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:text="Leave off when the server handles NAT; some carriers use symmetric NAT"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="13sp" />
                     </LinearLayout>
 
@@ -351,7 +411,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -366,7 +426,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="Show account balance"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/sipTextPrimary"
                         android:textSize="16sp" />
 
                     <Switch
@@ -378,7 +438,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -393,21 +453,21 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="Version"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/sipTextPrimary"
                         android:textSize="16sp" />
 
                     <TextView
                         android:id="@+id/version_value"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="@color/text_secondary"
+                        android:textColor="?attr/sipTextSecondary"
                         android:textSize="14sp" />
                 </LinearLayout>
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:id="@+id/check_update_row"
@@ -424,7 +484,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="App update"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/sipTextPrimary"
                         android:textSize="16sp" />
 
                     <TextView
@@ -432,14 +492,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Tap to check"
-                        android:textColor="@color/text_secondary"
+                        android:textColor="?attr/sipTextSecondary"
                         android:textSize="14sp" />
                 </LinearLayout>
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -454,7 +514,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="Auto-download updates"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/sipTextPrimary"
                         android:textSize="16sp" />
 
                     <Switch
@@ -474,7 +534,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:background="@drawable/bg_group_single"
+                android:background="?attr/sipCardBackground"
                 android:paddingLeft="16dp"
                 android:paddingRight="16dp">
 
@@ -491,7 +551,7 @@
                         android:layout_height="22dp"
                         android:layout_marginRight="12dp"
                         android:src="@drawable/ic_pref_notifications"
-                        android:tint="@color/text_primary"
+                        android:tint="?attr/sipTextPrimary"
                         android:contentDescription="@null" />
 
                     <LinearLayout
@@ -504,7 +564,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Show status notification"
-                            android:textColor="@color/text_primary"
+                            android:textColor="?attr/sipTextPrimary"
                             android:textSize="16sp" />
 
                         <TextView
@@ -513,7 +573,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:text="Keep running in background to receive incoming calls"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="13sp" />
                     </LinearLayout>
 
@@ -526,7 +586,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:id="@+id/full_screen_intent_row"
@@ -548,7 +608,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Full-screen incoming calls"
-                            android:textColor="@color/text_primary"
+                            android:textColor="?attr/sipTextPrimary"
                             android:textSize="16sp" />
 
                         <TextView
@@ -556,7 +616,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -564,7 +624,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:id="@+id/battery_optimization_row"
@@ -586,7 +646,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Battery optimization"
-                            android:textColor="@color/text_primary"
+                            android:textColor="?attr/sipTextPrimary"
                             android:textSize="16sp" />
 
                         <TextView
@@ -594,7 +654,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -602,7 +662,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:id="@+id/notifications_row"
@@ -624,7 +684,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Notifications"
-                            android:textColor="@color/text_primary"
+                            android:textColor="?attr/sipTextPrimary"
                             android:textSize="16sp" />
 
                         <TextView
@@ -632,7 +692,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -648,7 +708,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:background="@drawable/bg_group_single"
+                android:background="?attr/sipCardBackground"
                 android:paddingLeft="16dp"
                 android:paddingRight="16dp">
 
@@ -667,7 +727,7 @@
                         android:layout_height="22dp"
                         android:layout_marginRight="12dp"
                         android:src="@drawable/ic_vec_share"
-                        android:tint="@color/text_primary"
+                        android:tint="?attr/sipTextPrimary"
                         android:contentDescription="@null" />
 
                     <LinearLayout
@@ -680,7 +740,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Export settings &amp; accounts"
-                            android:textColor="@color/text_primary"
+                            android:textColor="?attr/sipTextPrimary"
                             android:textSize="16sp" />
 
                         <TextView
@@ -688,7 +748,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:text="Save JSON backup file"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -696,7 +756,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:id="@+id/import_backup_row"
@@ -713,7 +773,7 @@
                         android:layout_height="22dp"
                         android:layout_marginRight="12dp"
                         android:src="@drawable/ic_vec_import"
-                        android:tint="@color/accent_blue"
+                        android:tint="?attr/sipPrimary"
                         android:contentDescription="@null" />
 
                     <LinearLayout
@@ -726,7 +786,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Import settings &amp; accounts"
-                            android:textColor="@color/text_primary"
+                            android:textColor="?attr/sipTextPrimary"
                             android:textSize="16sp" />
 
                         <TextView
@@ -734,7 +794,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:text="Restore from JSON backup"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -750,7 +810,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:background="@drawable/bg_group_single"
+                android:background="?attr/sipCardBackground"
                 android:paddingLeft="16dp"
                 android:paddingRight="16dp">
 
@@ -772,7 +832,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Record app logs"
-                            android:textColor="@color/text_primary"
+                            android:textColor="?attr/sipTextPrimary"
                             android:textSize="16sp" />
 
                         <TextView
@@ -780,7 +840,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:text="Captures this app's log for troubleshooting"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="13sp" />
                     </LinearLayout>
 
@@ -793,7 +853,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:id="@+id/share_logs_row"
@@ -815,7 +875,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Share app logs"
-                            android:textColor="@color/accent_blue"
+                            android:textColor="?attr/sipPrimary"
                             android:textSize="16sp" />
 
                         <TextView
@@ -824,7 +884,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:text="Off"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/sipTextSecondary"
                             android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -832,7 +892,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/divider_line" />
+                    android:background="?attr/sipDivider" />
 
                 <LinearLayout
                     android:id="@+id/clear_logs_row"
@@ -848,7 +908,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="Clear logs"
-                        android:textColor="@color/danger"
+                        android:textColor="?attr/sipError"
                         android:textSize="16sp" />
                 </LinearLayout>
             </LinearLayout>

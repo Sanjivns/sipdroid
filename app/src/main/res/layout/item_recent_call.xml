@@ -4,7 +4,7 @@
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:background="@drawable/bg_recent_row"
+    android:background="?attr/sipRecentRowBackground"
     android:paddingLeft="14dp"
     android:paddingRight="12dp"
     android:paddingTop="11dp"
@@ -22,7 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/sipTextPrimary"
             android:textSize="17sp"
             android:fontFamily="sans-serif-medium" />
 
@@ -32,7 +32,7 @@
             android:layout_height="22dp"
             android:layout_gravity="center"
             android:src="@drawable/ic_vec_person"
-            android:tint="@color/text_primary"
+            android:tint="?attr/sipTextPrimary"
             android:visibility="gone"
             android:contentDescription="@null" />
     </FrameLayout>
@@ -59,7 +59,7 @@
                 android:layout_weight="0"
                 android:maxLines="1"
                 android:ellipsize="end"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/sipTextPrimary"
                 android:textSize="16sp"
                 android:fontFamily="sans-serif-medium" />
 
@@ -68,7 +68,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="6dp"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/sipTextMuted"
                 android:textSize="13sp"
                 android:fontFamily="sans-serif-medium"
                 android:visibility="gone" />
@@ -96,7 +96,7 @@
                 android:layout_weight="1"
                 android:maxLines="1"
                 android:ellipsize="end"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/sipTextSecondary"
                 android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
@@ -110,7 +110,7 @@
         android:padding="13dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_vec_phone"
-        android:tint="@color/accent_call"
+        android:tint="?attr/sipCallAccent"
         android:focusable="false"
         android:focusableInTouchMode="false"
         android:contentDescription="@string/menu_call" />

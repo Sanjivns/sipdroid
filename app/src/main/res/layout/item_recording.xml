@@ -11,12 +11,12 @@
         android:id="@+id/rec_play_btn"
         android:layout_width="38dp"
         android:layout_height="38dp"
-        android:background="@drawable/bg_incall_action"
+        android:background="?attr/sipInCallActionBackground"
         android:contentDescription="Play recording"
         android:padding="9dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_vec_play"
-        android:tint="@color/text_primary" />
+        android:tint="?attr/sipTextPrimary" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -32,7 +32,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:singleLine="true"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/sipTextPrimary"
             android:textSize="15sp"
             android:fontFamily="sans-serif-medium" />
 
@@ -43,7 +43,7 @@
             android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:singleLine="true"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/sipTextSecondary"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -56,7 +56,7 @@
         android:padding="7dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_vec_share"
-        android:tint="@color/text_secondary" />
+        android:tint="?attr/sipTextSecondary" />
 
     <ImageButton
         android:id="@+id/rec_delete_btn"
@@ -68,5 +68,5 @@
         android:padding="7dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_vec_delete"
-        android:tint="@color/danger" />
+        android:tint="?attr/sipError" />
 </LinearLayout>

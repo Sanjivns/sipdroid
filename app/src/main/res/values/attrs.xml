@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Semantic Surface & Container Color Roles -->
+    <attr name="sipBgCanvas" format="color|reference" />
+    <attr name="sipSurfaceNav" format="color|reference" />
+    <attr name="sipSurfaceCard" format="color|reference" />
+    <attr name="sipSurfaceElevated" format="color|reference" />
+    <attr name="sipSurfaceContainerHigh" format="color|reference" />
+    <attr name="sipKeySurface" format="color|reference" />
+    <attr name="sipKeySurfacePressed" format="color|reference" />
+
+    <!-- Semantic Accent & On-Color Roles -->
+    <attr name="sipPrimary" format="color|reference" />
+    <attr name="sipOnPrimary" format="color|reference" />
+    <attr name="sipPrimaryContainer" format="color|reference" />
+    <attr name="sipOnPrimaryContainer" format="color|reference" />
+    <attr name="sipSecondaryContainer" format="color|reference" />
+    <attr name="sipOnSecondaryContainer" format="color|reference" />
+    <attr name="sipTertiary" format="color|reference" />
+    <attr name="sipTertiaryContainer" format="color|reference" />
+    <attr name="sipError" format="color|reference" />
+    <attr name="sipErrorContainer" format="color|reference" />
+    <attr name="sipCallAccent" format="color|reference" />
+    <attr name="sipOnCallAccent" format="color|reference" />
+    <attr name="sipQualityAmber" format="color|reference" />
+    <attr name="sipWarn" format="color|reference" />
+    <attr name="sipActiveToggleTint" format="color|reference" />
+
+    <!-- Semantic Typography & Stroke Roles -->
+    <attr name="sipTextPrimary" format="color|reference" />
+    <attr name="sipTextSecondary" format="color|reference" />
+    <attr name="sipTextMuted" format="color|reference" />
+    <attr name="sipOutline" format="color|reference" />
+    <attr name="sipDivider" format="color|reference" />
+
+    <!-- Semantic Drawable Roles -->
+    <attr name="sipCardBackground" format="reference" />
+    <attr name="sipNavCapsuleBackground" format="reference" />
+    <attr name="sipBottomScrimBackground" format="reference" />
+    <attr name="sipKeyBackground" format="reference" />
+    <attr name="sipIconButtonBackground" format="reference" />
+    <attr name="sipInputBackground" format="reference" />
+    <attr name="sipActiveTabBackground" format="reference" />
+    <attr name="sipCallButtonBackground" format="reference" />
+    <attr name="sipEndCallButtonBackground" format="reference" />
+    <attr name="sipInCallActionBackground" format="reference" />
+    <attr name="sipInCallScreenBackground" format="reference" />
+    <attr name="sipDtmfSheetBackground" format="reference" />
+    <attr name="sipStatusOnlineBackground" format="reference" />
+    <attr name="sipStatusOfflineBackground" format="reference" />
+    <attr name="sipControlPillBackground" format="reference" />
+    <attr name="sipRecentRowBackground" format="reference" />
+</resources>

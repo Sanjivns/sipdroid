@@ -3,7 +3,7 @@
     android:id="@+id/top_lvl_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_incall_screen">
+    android:background="?attr/sipInCallScreenBackground">
 
     <FrameLayout
         android:id="@+id/mainFrame"
@@ -80,7 +80,7 @@
                             android:id="@+id/ctrl_decline"
                             android:layout_width="76dp"
                             android:layout_height="76dp"
-                            android:background="@drawable/bg_end_button"
+                            android:background="?attr/sipEndCallButtonBackground"
                             android:contentDescription="@string/menu_endCall"
                             android:padding="22dp"
                             android:scaleType="fitCenter"
@@ -106,7 +106,7 @@
                             android:id="@+id/ctrl_answer"
                             android:layout_width="76dp"
                             android:layout_height="76dp"
-                            android:background="@drawable/bg_call_button"
+                            android:background="?attr/sipCallButtonBackground"
                             android:contentDescription="@string/menu_answer"
                             android:padding="22dp"
                             android:scaleType="fitCenter"
@@ -148,12 +148,12 @@
                                 android:id="@+id/ctrl_mute"
                                 android:layout_width="64dp"
                                 android:layout_height="64dp"
-                                android:background="@drawable/bg_incall_action"
+                                android:background="?attr/sipInCallActionBackground"
                                 android:contentDescription="@string/menu_mute"
                                 android:padding="18dp"
                                 android:scaleType="fitCenter"
                                 android:src="@drawable/ic_vec_mic_off"
-                                android:tint="@color/text_primary" />
+                                android:tint="?attr/sipTextPrimary" />
 
                             <TextView
                                 style="@style/Widget.Sipdroid.InCallActionLabel"
@@ -171,12 +171,12 @@
                                 android:id="@+id/ctrl_dialpad"
                                 android:layout_width="64dp"
                                 android:layout_height="64dp"
-                                android:background="@drawable/bg_incall_action"
+                                android:background="?attr/sipInCallActionBackground"
                                 android:contentDescription="@string/keypad"
                                 android:padding="18dp"
                                 android:scaleType="fitCenter"
                                 android:src="@drawable/ic_vec_keypad"
-                                android:tint="@color/text_primary" />
+                                android:tint="?attr/sipTextPrimary" />
 
                             <TextView
                                 style="@style/Widget.Sipdroid.InCallActionLabel"
@@ -194,12 +194,12 @@
                                 android:id="@+id/ctrl_speaker"
                                 android:layout_width="64dp"
                                 android:layout_height="64dp"
-                                android:background="@drawable/bg_incall_action"
+                                android:background="?attr/sipInCallActionBackground"
                                 android:contentDescription="@string/menu_speaker"
                                 android:padding="18dp"
                                 android:scaleType="fitCenter"
                                 android:src="@drawable/ic_vec_speaker"
-                                android:tint="@color/text_primary" />
+                                android:tint="?attr/sipTextPrimary" />
 
                             <TextView
                                 style="@style/Widget.Sipdroid.InCallActionLabel"
@@ -225,12 +225,12 @@
                                 android:id="@+id/ctrl_record"
                                 android:layout_width="64dp"
                                 android:layout_height="64dp"
-                                android:background="@drawable/bg_incall_action"
+                                android:background="?attr/sipInCallActionBackground"
                                 android:contentDescription="Record"
                                 android:padding="18dp"
                                 android:scaleType="fitCenter"
                                 android:src="@drawable/ic_vec_record"
-                                android:tint="@color/text_primary" />
+                                android:tint="?attr/sipTextPrimary" />
 
                             <TextView
                                 style="@style/Widget.Sipdroid.InCallActionLabel"
@@ -248,12 +248,12 @@
                                 android:id="@+id/ctrl_hold"
                                 android:layout_width="64dp"
                                 android:layout_height="64dp"
-                                android:background="@drawable/bg_incall_action"
+                                android:background="?attr/sipInCallActionBackground"
                                 android:contentDescription="@string/menu_hold"
                                 android:padding="18dp"
                                 android:scaleType="fitCenter"
                                 android:src="@drawable/ic_vec_pause"
-                                android:tint="@color/text_primary" />
+                                android:tint="?attr/sipTextPrimary" />
 
                             <TextView
                                 style="@style/Widget.Sipdroid.InCallActionLabel"
@@ -273,12 +273,12 @@
                                 android:id="@+id/ctrl_bluetooth"
                                 android:layout_width="64dp"
                                 android:layout_height="64dp"
-                                android:background="@drawable/bg_incall_action"
+                                android:background="?attr/sipInCallActionBackground"
                                 android:contentDescription="@string/menu_bluetooth"
                                 android:padding="18dp"
                                 android:scaleType="fitCenter"
                                 android:src="@drawable/ic_vec_bluetooth"
-                                android:tint="@color/text_primary" />
+                                android:tint="?attr/sipTextPrimary" />
 
                             <TextView
                                 style="@style/Widget.Sipdroid.InCallActionLabel"
@@ -291,7 +291,7 @@
                         android:layout_width="76dp"
                         android:layout_height="76dp"
                         android:layout_marginTop="24dp"
-                        android:background="@drawable/bg_end_button"
+                        android:background="?attr/sipEndCallButtonBackground"
                         android:contentDescription="@string/menu_endCall"
                         android:padding="22dp"
                         android:scaleType="fitCenter"

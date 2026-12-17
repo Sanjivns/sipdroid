@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M3 Expressive dialpad key: expressive 24dp squircle morphing toward 34dp when pressed -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:enterFadeDuration="0"
+    android:exitFadeDuration="220">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/m3e_key_surface_pressed" />
+            <corners android:radius="34dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/m3e_key_surface" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+</selector>

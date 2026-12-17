@@ -52,8 +52,10 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
     private var muted = false
     private var held = false
     private var bluetooth = false
+    private var appliedExpressiveTheme = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        appliedExpressiveTheme = SipThemeManager.applyTheme(this)
         super.onCreate(savedInstanceState)
         // Show the incoming call over the lock screen and wake the display.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -100,24 +102,39 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
     }
 
     private fun wireControls() {
-        findViewById<ImageButton>(R.id.ctrl_answer).setOnClickListener {
+        val answerBtn = findViewById<ImageButton>(R.id.ctrl_answer)
+        val declineBtn = findViewById<ImageButton>(R.id.ctrl_decline)
+        val endBtn = findViewById<ImageButton>(R.id.ctrl_end)
+        val muteBtn = findViewById<ImageButton>(R.id.ctrl_mute)
+        val speakerBtn = findViewById<ImageButton>(R.id.ctrl_speaker)
+        SipThemeManager.attachExpressivePressMotion(answerBtn, scaleDown = 0.90f)
+        SipThemeManager.attachExpressivePressMotion(declineBtn, scaleDown = 0.90f)
+        SipThemeManager.attachExpressivePressMotion(endBtn, scaleDown = 0.90f)
+        SipThemeManager.attachExpressivePressMotion(muteBtn, scaleDown = 0.92f)
+        SipThemeManager.attachExpressivePressMotion(speakerBtn, scaleDown = 0.92f)
+        SipThemeManager.attachExpressivePressMotion(recordButton, scaleDown = 0.92f)
+        SipThemeManager.attachExpressivePressMotion(findViewById(R.id.ctrl_hold), scaleDown = 0.92f)
+        SipThemeManager.attachExpressivePressMotion(findViewById(R.id.ctrl_dialpad), scaleDown = 0.92f)
+        SipThemeManager.attachExpressivePressMotion(findViewById(R.id.ctrl_bluetooth), scaleDown = 0.92f)
+
+        answerBtn.setOnClickListener {
             SipCallController.answer()
         }
-        findViewById<ImageButton>(R.id.ctrl_decline).setOnClickListener {
+        declineBtn.setOnClickListener {
             SipCallController.hangup()
         }
-        findViewById<ImageButton>(R.id.ctrl_end).setOnClickListener {
+        endBtn.setOnClickListener {
             SipCallController.hangup()
         }
-        findViewById<ImageButton>(R.id.ctrl_mute).setOnClickListener {
+        muteBtn.setOnClickListener {
             muted = !muted
             SipCallController.setMuted(muted)
-            setToggle(findViewById(R.id.ctrl_mute), muted)
+            setToggle(muteBtn, muted)
         }
-        findViewById<ImageButton>(R.id.ctrl_speaker).setOnClickListener {
+        speakerBtn.setOnClickListener {
             val on = !SipCallController.isSpeakerOn()
             SipCallController.setSpeaker(on)
-            setToggle(findViewById(R.id.ctrl_speaker), on)
+            setToggle(speakerBtn, on)
             if (on) {
                 bluetooth = false
                 setToggle(findViewById(R.id.ctrl_bluetooth), false)
@@ -158,7 +175,9 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
             R.id.star to "*", R.id.zero to "0", R.id.pound to "#",
         )
         for ((id, digit) in digits) {
-            findViewById<View>(id).setOnClickListener {
+            val key = findViewById<View>(id)
+            SipThemeManager.attachExpressivePressMotion(key, scaleDown = 0.90f)
+            key.setOnClickListener {
                 SipCallController.sendDtmf(digit[0])
                 SipCallController.playDtmfFeedback(digit[0])
                 dtmfDigits.text.append(digit)
@@ -197,27 +216,27 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
         when (state) {
             SipCallController.STATE_INCOMING -> {
                 callerState.text = "Incoming call"
-                callerState.setTextColor(getColor(R.color.accent_blue))
+                callerState.setTextColor(SipThemeManager.resolveColor(this, R.attr.sipPrimary))
                 stopChronometer()
             }
             SipCallController.STATE_DIALING -> {
                 callerState.text = detail.ifBlank { "Calling" }
-                callerState.setTextColor(getColor(R.color.text_secondary))
+                callerState.setTextColor(SipThemeManager.resolveColor(this, R.attr.sipTextSecondary))
                 stopChronometer()
             }
             SipCallController.STATE_RINGING -> {
                 callerState.text = detail.ifBlank { "Ringing" }
-                callerState.setTextColor(getColor(R.color.text_secondary))
+                callerState.setTextColor(SipThemeManager.resolveColor(this, R.attr.sipTextSecondary))
                 stopChronometer()
             }
             SipCallController.STATE_HOLD -> {
                 callerState.text = "On hold"
-                callerState.setTextColor(getColor(R.color.incall_textOnHold))
+                callerState.setTextColor(SipThemeManager.resolveColor(this, R.attr.sipWarn))
                 stopChronometer()
             }
             else -> {
                 callerState.text = "Connected"
-                callerState.setTextColor(getColor(R.color.incall_textConnected))
+                callerState.setTextColor(SipThemeManager.resolveColor(this, R.attr.sipCallAccent))
                 startChronometer()
             }
         }
@@ -259,19 +278,26 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
             else -> "Connecting"
         }
         qualityBadgeText.setTextColor(
-            when (level) {
-                4, 3 -> getColor(R.color.accent_call)
-                2 -> getColor(R.color.quality_amber)
-                1 -> getColor(R.color.danger)
-                else -> getColor(R.color.text_secondary)
-            },
+            SipThemeManager.resolveColor(
+                this,
+                when (level) {
+                    4, 3 -> R.attr.sipCallAccent
+                    2 -> R.attr.sipQualityAmber
+                    1 -> R.attr.sipError
+                    else -> R.attr.sipTextSecondary
+                },
+            ),
         )
         qualityBadge.visibility = View.VISIBLE
     }
 
     private fun updateRecordingUi(recording: Boolean) {
         recordButton.isSelected = recording
-        val tint = if (recording) getColor(R.color.danger) else getColor(R.color.text_primary)
+        val tint = if (recording) {
+            if (appliedExpressiveTheme) Color.parseColor("#8C000A") else getColor(R.color.danger)
+        } else {
+            SipThemeManager.resolveColor(this, R.attr.sipTextPrimary)
+        }
         recordButton.imageTintList = ColorStateList.valueOf(tint)
         recordingIndicator.visibility = if (recording) View.VISIBLE else View.GONE
     }
@@ -292,9 +318,16 @@ class SipInCallActivity : android.app.Activity(), SipCallController.Listener {
     }
 
     private fun setToggle(button: View, active: Boolean) {
+        val changed = button.isSelected != active
         button.isSelected = active
-        val tint = if (active) Color.BLACK else getColor(R.color.text_primary)
+        val tint = SipThemeManager.resolveColor(
+            this,
+            if (active) R.attr.sipActiveToggleTint else R.attr.sipTextPrimary,
+        )
         (button as? ImageButton)?.imageTintList = ColorStateList.valueOf(tint)
+        if (changed) {
+            SipThemeManager.pulseSpring(button)
+        }
     }
 
     override fun onStart() {
